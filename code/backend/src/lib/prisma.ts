@@ -11,8 +11,6 @@ export const prisma =
     log: config.isDevelopment ? ['query', 'error', 'warn'] : ['error'],
   });
 
-if (!config.isProduction) {
-  globalForPrisma.prisma = prisma;
-}
+globalForPrisma.prisma = prisma;
 
 export default prisma;

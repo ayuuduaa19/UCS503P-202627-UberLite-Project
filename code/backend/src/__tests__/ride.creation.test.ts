@@ -70,6 +70,20 @@ describe('Ride Data Model & Ride Creation', () => {
         assert.strictEqual(result.data.pickupLng, 0.0);
         assert.strictEqual(result.data.dropoffLat, 0.0);
         assert.strictEqual(result.data.dropoffLng, 0.0);
+        assert.strictEqual(result.data.vehicleType, 'STANDARD');
+      }
+    });
+
+    it('should validate and parse custom vehicleType (PREMIUM, XL)', () => {
+      const xlPayload = {
+        pickupAddress: 'Sector 17, Chandigarh',
+        dropoffAddress: 'Mohali Airport',
+        vehicleType: 'XL',
+      };
+      const result = createRideSchema.safeParse(xlPayload);
+      assert.strictEqual(result.success, true);
+      if (result.success) {
+        assert.strictEqual(result.data.vehicleType, 'XL');
       }
     });
 
@@ -196,6 +210,7 @@ describe('Ride Data Model & Ride Creation', () => {
 
         assert.strictEqual(capturedCreateArgs.data.passengerId, 'passenger-uuid-1');
         assert.strictEqual(capturedCreateArgs.data.status, RideStatus.REQUESTED);
+        assert.strictEqual(capturedCreateArgs.data.vehicleType, 'STANDARD');
         assert.strictEqual(capturedCreateArgs.data.pickupAddress, 'Sector 62, Noida');
         assert.strictEqual(capturedCreateArgs.data.dropoffAddress, 'Sector 18, Noida');
         assert.strictEqual(result.id, 'ride-uuid-1');

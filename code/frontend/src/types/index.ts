@@ -83,6 +83,7 @@ export interface Ride {
   dropoffLng: number;
   dropoffAddress: string;
   status: RideStatus;
+  vehicleType?: VehicleType;
   distanceKm?: number | null;
   durationMin?: number | null;
   matchedAt?: string | null;

@@ -12,7 +12,7 @@ export const PassengerDashboardStats: React.FC = () => {
     if (!isAuthenticated) return;
     setIsLoading(true);
     apiClient
-      .getPassengerRideHistory()
+      .getPassengerRides()
       .then((res) => {
         const ridesList: Ride[] =
           (res.data as any)?.rides ?? (Array.isArray(res.data) ? res.data : []);
@@ -28,40 +28,43 @@ export const PassengerDashboardStats: React.FC = () => {
     (sum, r) => sum + (r.fare?.totalFare ?? 0),
     0,
   );
-  const activeRide = safeRides.find(
-    (r) => r.status === 'REQUESTED' || r.status === 'MATCHED' || r.status === 'ACCEPTED' || r.status === 'IN_PROGRESS',
-  );
+  const activeRide = safeRides.find((r) => {
+    if (!['REQUESTED', 'MATCHED', 'ACCEPTED', 'IN_PROGRESS'].includes(r.status)) return false;
+    const isStale =
+      r.createdAt && Date.now() - new Date(r.createdAt).getTime() > 2 * 60 * 60 * 1000;
+    return !isStale;
+  });
 
   return (
     <div className="dashboard-stats-banner">
       <div className="stats-welcome">
         <span className="stats-greeting">
-          👋 Welcome{isAuthenticated && user ? `, ${user.name.split(' ')[0]}` : ''}
+          {isAuthenticated && user ? user.name : 'Passenger Overview'}
         </span>
         <span className="stats-subtitle text-muted">
-          {isAuthenticated ? 'Your ride dashboard is ready.' : 'Sign in to track your rides.'}
+          {isAuthenticated ? 'Ride management console and active bookings' : 'Sign in to access your ride records'}
         </span>
       </div>
 
       {isAuthenticated && (
         <div className="stats-metrics-row">
           <div className="stat-metric">
-            <span className="stat-val">
+            <span className="stat-val tabular-nums">
               {isLoading ? '—' : completedRides.length}
             </span>
-            <span className="stat-label">Total Trips</span>
+            <span className="stat-label">Total trips</span>
           </div>
           <div className="stat-metric">
-            <span className="stat-val text-success">
-              {isLoading ? '—' : `₹${totalSpend.toFixed(0)}`}
+            <span className="stat-val text-success tabular-nums">
+              {isLoading ? '—' : `₹${Math.round(totalSpend)}`}
             </span>
-            <span className="stat-label">Total Spent</span>
+            <span className="stat-label">Total spent</span>
           </div>
           <div className="stat-metric">
-            <span className={`stat-val ${activeRide ? 'text-amber' : 'text-muted'}`}>
-              {isLoading ? '—' : activeRide ? '🟡 Active' : '🟢 No active ride'}
+            <span className={`stat-val tabular-nums ${activeRide ? 'text-warning' : 'text-muted'}`}>
+              {isLoading ? '—' : activeRide ? 'Active' : 'Standby'}
             </span>
-            <span className="stat-label">Ride Status</span>
+            <span className="stat-label">Ride status</span>
           </div>
         </div>
       )}

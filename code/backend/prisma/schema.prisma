@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
 }
 
 datasource db {
@@ -86,7 +87,8 @@ model Ride {
   dropoffLat     Float
   dropoffLng     Float
   dropoffAddress String
-  status         RideStatus @default(REQUESTED)
+  status         RideStatus  @default(REQUESTED)
+  vehicleType    VehicleType @default(STANDARD)
   distanceKm     Float?
   durationMin    Float?
   matchedAt      DateTime?

@@ -63,10 +63,12 @@ app.use(notFoundHandler);
 
 app.use(errorHandler);
 
-app.listen(config.port, () => {
-  console.log(
-    `UberLite backend server running on http://localhost:${config.port} [${config.nodeEnv}]`,
-  );
-});
+if (!process.env.VERCEL) {
+  app.listen(config.port, () => {
+    console.log(
+      `UberLite backend server running on http://localhost:${config.port} [${config.nodeEnv}]`,
+    );
+  });
+}
 
 export default app;

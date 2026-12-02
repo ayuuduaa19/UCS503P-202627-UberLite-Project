@@ -8,12 +8,12 @@ import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../api/client';
 import type { Ride } from '../../types';
+import { ActivityIcon } from '../common/Icons';
 
 interface PassengerAreaProps {
   onOpenAuth: () => void;
 }
 
-/** Ride statuses that are still in flight and require polling */
 const ACTIVE_STATUSES = new Set<string>(['REQUESTED', 'MATCHED', 'ACCEPTED', 'IN_PROGRESS']);
 const POLL_INTERVAL_MS = 5000;
 
@@ -25,7 +25,6 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  /** Fetch active ride on initial load or auth change (Task 40 coordination) */
   const fetchActiveRide = async () => {
     if (!isAuthenticated) return;
     try {
@@ -36,7 +35,12 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
       }
       const res = await apiClient.getPassengerRides();
       const rides: Ride[] = (res.data as any)?.rides ?? (Array.isArray(res.data) ? res.data : []);
-      const active = rides.find((r) => ACTIVE_STATUSES.has(r.status));
+      const active = rides.find((r) => {
+        if (!ACTIVE_STATUSES.has(r.status)) return false;
+        const isStale =
+          r.createdAt && Date.now() - new Date(r.createdAt).getTime() > 2 * 60 * 60 * 1000;
+        return !isStale;
+      });
       setActiveRide(active ?? null);
     } catch {
       // Ignore network error on initial load
@@ -53,20 +57,23 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuthenticated]);
 
-  /** Refresh the active ride from the backend to pick up status transitions. */
   const refreshActiveRide = async (rideId: string) => {
     try {
       const res = await apiClient.getRideDetails(rideId);
-      // Backend returns { data: { ride } } or { data: <ride> }
       const updated = (res.data as any)?.ride ?? res.data;
       if (updated) {
-        setActiveRide(updated as Ride);
-        // If ride reached a terminal state, stop polling
         if (!ACTIVE_STATUSES.has(updated.status)) {
           stopPolling();
+          setActiveRide(null);
           if (updated.status === 'COMPLETED') {
             setFeedbackRideId(updated.id);
+          } else if (updated.status === 'CANCELLED') {
+            setActiveTab('book');
+            setSuccessBanner('Ride was cancelled.');
+            setTimeout(() => setSuccessBanner(null), 5000);
           }
+        } else {
+          setActiveRide(updated as Ride);
         }
       }
     } catch {
@@ -86,7 +93,6 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
     pollRef.current = setInterval(() => refreshActiveRide(rideId), POLL_INTERVAL_MS);
   };
 
-  // Whenever active ride changes, decide whether to poll
   useEffect(() => {
     if (activeRide && ACTIVE_STATUSES.has(activeRide.status) && isAuthenticated) {
       startPolling(activeRide.id);
@@ -97,19 +103,38 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeRide?.id, activeRide?.status, isAuthenticated]);
 
-  // Cleanup on unmount
   useEffect(() => stopPolling, []);
 
   const handleRideCreated = (ride: Ride) => {
     setActiveRide(ride);
-    // Switch to the Active Ride tab so the user can see their ride status
     setActiveTab('active');
     const msg =
       ride.status === 'MATCHED'
-        ? '🚗 Driver matched! Your ride is confirmed.'
-        : '✅ Ride requested! Searching for a nearby driver...';
+        ? 'Driver matched. Your ride is confirmed.'
+        : 'Ride requested. Please select an available driver from the list.';
     setSuccessBanner(msg);
     setTimeout(() => setSuccessBanner(null), 6000);
+  };
+
+  const handleRideUpdated = (updated: Ride) => {
+    if (updated.status === 'CANCELLED') {
+      stopPolling();
+      setActiveRide(null);
+      setActiveTab('book');
+      setSuccessBanner('Ride was cancelled successfully.');
+      setTimeout(() => setSuccessBanner(null), 5000);
+      return;
+    }
+    if (!ACTIVE_STATUSES.has(updated.status)) {
+      stopPolling();
+      if (updated.status === 'COMPLETED') {
+        setFeedbackRideId(updated.id);
+      }
+      setActiveRide(null);
+      setActiveTab('book');
+      return;
+    }
+    setActiveRide(updated);
   };
 
   const handleRefreshRide = () => {
@@ -121,7 +146,7 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
   const handleFeedbackSuccess = () => {
     setFeedbackRideId(null);
     setActiveRide(null);
-    setSuccessBanner('Thank you for rating your trip! Your feedback has been recorded.');
+    setSuccessBanner('Thank you for rating your trip. Feedback recorded.');
     setTimeout(() => setSuccessBanner(null), 5000);
   };
 
@@ -132,7 +157,7 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
 
       {successBanner && (
         <div className="alert alert-success" style={{ marginBottom: '1rem' }}>
-          ⭐ {successBanner}
+          {successBanner}
         </div>
       )}
 
@@ -144,7 +169,7 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
             <ActiveRideCard
               ride={activeRide}
               onRefresh={handleRefreshRide}
-              onRideUpdated={(updated) => setActiveRide(updated)}
+              onRideUpdated={handleRideUpdated}
               onOpenFeedback={(id) => setFeedbackRideId(id)}
             />
           )}
@@ -155,25 +180,26 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
         <div className="passenger-single-view">
           {!isAuthenticated ? (
             <div className="card text-center empty-pad">
-              <span className="empty-icon">🔒</span>
-              <h3>Sign In Required</h3>
-              <p className="text-muted">Please sign in to view your active ride.</p>
+              <h3>Sign in required</h3>
+              <p className="text-muted text-sm mt-3">Please sign in to view and track your active ride.</p>
               <button className="btn btn-primary mt-3" onClick={onOpenAuth}>
-                Sign In
+                Sign in
               </button>
             </div>
           ) : activeRide ? (
             <ActiveRideCard
               ride={activeRide}
               onRefresh={handleRefreshRide}
-              onRideUpdated={(updated) => setActiveRide(updated)}
+              onRideUpdated={handleRideUpdated}
               onOpenFeedback={(id) => setFeedbackRideId(id)}
             />
           ) : (
             <div className="card text-center empty-pad">
-              <span className="empty-icon">📍</span>
-              <h3>No Active Ride</h3>
-              <p className="text-muted">You do not have an in-progress ride right now.</p>
+              <div className="empty-icon">
+                <ActivityIcon size={20} />
+              </div>
+              <h3>No active ride</h3>
+              <p className="text-muted text-sm">You do not have any in-progress trips right now.</p>
             </div>
           )}
         </div>
@@ -188,23 +214,27 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
 
       {activeTab === 'fare' && (
         <div className="card fare-info-card">
-          <h2>Transparent Fare Structure</h2>
-          <p className="text-muted">Standard transparent calculation based on vehicle tier and distance</p>
-          <div className="fare-rates-grid">
-            <div className="rate-card">
-              <h3>Standard</h3>
-              <div className="rate-large">₹30 <span className="text-xs text-muted">base</span></div>
-              <div className="rate-sub">+ ₹12 / km</div>
+          <div className="card-header">
+            <div>
+              <h2>Transparent fare rates</h2>
+              <p className="text-muted">Standard calculation based on vehicle tier and transit distance</p>
             </div>
-            <div className="rate-card rate-highlight">
-              <h3>Premium</h3>
-              <div className="rate-large">₹60 <span className="text-xs text-muted">base</span></div>
-              <div className="rate-sub">+ ₹20 / km</div>
+          </div>
+          <div className="vehicle-cards-grid" style={{ marginTop: '0.5rem' }}>
+            <div className="vehicle-card" style={{ cursor: 'default' }}>
+              <div className="vehicle-name">Standard</div>
+              <div className="text-xs text-muted tabular-nums">Base: ₹30</div>
+              <div className="text-xs text-muted tabular-nums">Rate: ₹12 / km</div>
             </div>
-            <div className="rate-card">
-              <h3>Uber XL</h3>
-              <div className="rate-large">₹50 <span className="text-xs text-muted">base</span></div>
-              <div className="rate-sub">+ ₹16 / km</div>
+            <div className="vehicle-card" style={{ cursor: 'default' }}>
+              <div className="vehicle-name">Premium</div>
+              <div className="text-xs text-muted tabular-nums">Base: ₹60</div>
+              <div className="text-xs text-muted tabular-nums">Rate: ₹20 / km</div>
+            </div>
+            <div className="vehicle-card" style={{ cursor: 'default' }}>
+              <div className="vehicle-name">Uber XL</div>
+              <div className="text-xs text-muted tabular-nums">Base: ₹50</div>
+              <div className="text-xs text-muted tabular-nums">Rate: ₹16 / km</div>
             </div>
           </div>
         </div>

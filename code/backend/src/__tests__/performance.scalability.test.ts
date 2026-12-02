@@ -177,33 +177,50 @@ describe('Task 45: Performance & Scalability Tests', () => {
     });
 
     it('should benchmark authentication middleware throughput for batch incoming requests', async () => {
-      const token = signToken({ id: 'usr-mw-perf', email: 'mw@test.com', role: Role.PASSENGER });
-      const requestCount = 200;
-      const latencies: number[] = [];
-
-      for (let i = 0; i < requestCount; i++) {
-        const req: any = {
-          headers: { authorization: `Bearer ${token}` },
-        };
-        const res: any = {
-          status: () => res,
-          json: () => res,
-        };
-
-        const t0 = performance.now();
-        await new Promise<void>((resolve, reject) => {
-          authenticate(req, res, (err) => {
-            if (err) reject(err);
-            else resolve();
-          });
+      const origFindUnique = (prisma as any).user?.findUnique;
+      if ((prisma as any).user) {
+        (prisma as any).user.findUnique = async () => ({
+          id: 'usr-mw-perf',
+          email: 'mw@test.com',
+          name: 'MW User',
+          phone: null,
+          role: Role.PASSENGER,
         });
-        latencies.push(performance.now() - t0);
-        assert.strictEqual(req.user.id, 'usr-mw-perf');
       }
 
-      const stats = calculatePercentiles(latencies);
-      assert.ok(stats.mean < 1.0, `Mean middleware auth took ${stats.mean} ms (expected < 1.0 ms)`);
-      assert.ok(stats.p95 < 2.0, `p95 middleware auth took ${stats.p95} ms (expected < 2.0 ms)`);
+      try {
+        const token = signToken({ id: 'usr-mw-perf', email: 'mw@test.com', role: Role.PASSENGER });
+        const requestCount = 200;
+        const latencies: number[] = [];
+
+        for (let i = 0; i < requestCount; i++) {
+          const req: any = {
+            headers: { authorization: `Bearer ${token}` },
+          };
+          const res: any = {
+            status: () => res,
+            json: () => res,
+          };
+
+          const t0 = performance.now();
+          await new Promise<void>((resolve, reject) => {
+            authenticate(req, res, (err) => {
+              if (err) reject(err);
+              else resolve();
+            });
+          });
+          latencies.push(performance.now() - t0);
+          assert.strictEqual(req.user.id, 'usr-mw-perf');
+        }
+
+        const stats = calculatePercentiles(latencies);
+        assert.ok(stats.mean < 1.0, `Mean middleware auth took ${stats.mean} ms (expected < 1.0 ms)`);
+        assert.ok(stats.p95 < 2.0, `p95 middleware auth took ${stats.p95} ms (expected < 2.0 ms)`);
+      } finally {
+        if ((prisma as any).user && origFindUnique) {
+          (prisma as any).user.findUnique = origFindUnique;
+        }
+      }
     });
   });
 

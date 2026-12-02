@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import type { Feedback } from '../../types';
+import { StarIcon, RefreshIcon } from '../common/Icons';
 
 interface DriverFeedbacksPanelProps {
   onOpenAuth: () => void;
@@ -47,22 +48,16 @@ export const DriverFeedbacksPanel: React.FC<DriverFeedbacksPanelProps> = ({ onOp
       ? safeFeedbacks.reduce((sum, f) => sum + f.rating, 0) / safeFeedbacks.length
       : null;
 
-  const ratingLabel = (r: number) => {
-    if (r >= 5) return '🌟 Excellent';
-    if (r >= 4) return '👍 Good';
-    if (r >= 3) return '😐 Average';
-    return '👎 Poor';
-  };
-
   return (
     <div className="card feedbacks-card">
       <div className="card-header">
         <div>
-          <h2>Driver Ratings &amp; Reviews</h2>
-          <p className="text-muted">Passenger ratings and feedback for your completed trips</p>
+          <h2>Passenger reviews</h2>
+          <p className="text-muted">Verified trip ratings and comments from riders</p>
         </div>
         <button className="btn btn-sm btn-outline" onClick={fetchFeedbacks} disabled={isLoading}>
-          🔄 Refresh
+          <RefreshIcon size={14} />
+          <span>Refresh</span>
         </button>
       </div>
 
@@ -70,58 +65,67 @@ export const DriverFeedbacksPanel: React.FC<DriverFeedbacksPanelProps> = ({ onOp
 
       {/* Rating Overview Banner */}
       <div className="driver-rating-banner">
-        <div className="big-rating-number">
+        <div className="big-rating-number tabular-nums">
           {avgRating !== null ? avgRating.toFixed(1) : driver?.rating?.toFixed(1) ?? '—'}
         </div>
         <div className="rating-stars-row">
           {[1, 2, 3, 4, 5].map((s) => (
-            <span
+            <StarIcon
               key={s}
-              style={{ color: s <= Math.round(avgRating ?? driver?.rating ?? 5) ? '#f59e0b' : '#374151' }}
-            >
-              ★
-            </span>
+              size={18}
+              filled={s <= Math.round(avgRating ?? driver?.rating ?? 5)}
+              color={s <= Math.round(avgRating ?? driver?.rating ?? 5) ? 'var(--semantic-amber)' : 'var(--border-strong)'}
+            />
           ))}
         </div>
-        <span className="text-xs text-muted">
-          Based on {feedbacks.length} verified passenger{feedbacks.length !== 1 ? 's' : ''}
+        <span className="text-xs text-muted tabular-nums">
+          Based on {feedbacks.length} verified review{feedbacks.length !== 1 ? 's' : ''}
         </span>
       </div>
 
       {/* Feedbacks List */}
       {isLoading ? (
-        <div className="loading-state">
-          <span className="spinner"></span> Loading reviews...
+        <div className="empty-pad text-center text-muted">
+          Loading reviews…
         </div>
       ) : !isAuthenticated ? (
-        <div className="empty-state">
-          <span className="empty-icon">🔒</span>
-          <p>Sign in as a driver to view passenger reviews.</p>
+        <div className="empty-pad text-center">
+          <p className="text-muted text-sm">Sign in as a driver to view passenger reviews.</p>
           <button className="btn btn-sm btn-primary mt-3" onClick={onOpenAuth}>
-            Sign In
+            Sign in
           </button>
         </div>
-      ) : feedbacks.length === 0 ? (
-        <div className="empty-state">
-          <span className="empty-icon">⭐</span>
-          <p>No reviews yet.</p>
-          <span className="text-muted text-xs">Complete rides to start collecting passenger feedback!</span>
+      ) : safeFeedbacks.length === 0 ? (
+        <div className="empty-pad text-center text-muted">
+          No passenger reviews recorded yet.
         </div>
       ) : (
-        <div className="review-items-list">
-          {feedbacks.map((fb) => (
-            <div key={fb.id} className="review-item">
-              <div className="review-header">
-                <span className="review-user">{fb.user?.name ?? 'Passenger'}</span>
-                <div className="review-header-right">
-                  <span className="rating-pill">★ {fb.rating}.0</span>
-                  <span className="text-xs text-muted">
-                    {new Date(fb.createdAt).toLocaleDateString()}
-                  </span>
+        <div className="history-list">
+          {safeFeedbacks.map((f) => (
+            <div key={f.id} className="history-item">
+              <div className="history-item-header">
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <div style={{ display: 'flex', gap: '2px' }}>
+                    {[1, 2, 3, 4, 5].map((star) => (
+                      <StarIcon
+                        key={star}
+                        size={12}
+                        filled={star <= f.rating}
+                        color={star <= f.rating ? 'var(--semantic-amber)' : 'var(--border-strong)'}
+                      />
+                    ))}
+                  </div>
+                  <span className="text-xs font-medium tabular-nums">{f.rating.toFixed(1)}</span>
                 </div>
+                <span className="text-xs text-muted tabular-nums">
+                  {f.createdAt ? new Date(f.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'Recent'}
+                </span>
               </div>
-              <p className="review-quality-tag">{ratingLabel(fb.rating)}</p>
-              {fb.comment && <p className="review-text">"{fb.comment}"</p>}
+              {f.comment && (
+                <p className="text-sm text-secondary" style={{ fontStyle: 'normal' }}>
+                  "{f.comment}"
+                </p>
+              )}
             </div>
           ))}
         </div>

@@ -1,4 +1,4 @@
-import { calculateRideDistance, type CoordinatesInput } from './location';
+import { calculateRideDistance, type CoordinatesInput } from './location.ts';
 
 export type VehicleType = 'STANDARD' | 'PREMIUM' | 'XL';
 

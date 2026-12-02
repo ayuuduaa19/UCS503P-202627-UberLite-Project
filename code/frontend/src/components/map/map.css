@@ -1,0 +1,334 @@
+/* UberLite Map Styles - Phase 1 (Apple/Claude/Stripe aesthetic) */
+
+.uber-map-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 340px;
+  border-radius: var(--radius-lg, 12px);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle, #e5e7eb);
+  background: var(--bg-surface, #ffffff);
+  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+}
+
+.uber-map-canvas {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+
+.maplibregl-marker {
+  transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1);
+  will-change: transform;
+}
+
+/* Recenter Button */
+.uber-map-recenter-btn {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-subtle, #e5e7eb);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  color: var(--text-primary, #111827);
+  cursor: pointer;
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  padding: 0;
+}
+
+.uber-map-recenter-btn:hover {
+  background: var(--bg-hover, #f3f4f6);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+  transform: scale(1.05);
+}
+
+.uber-map-recenter-btn:active {
+  transform: scale(0.96);
+}
+
+/* Custom Markers */
+.uber-map-pin-wrapper {
+  position: relative;
+  cursor: grab;
+  user-select: none;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.uber-map-pin-wrapper.pickup,
+.uber-map-pin-wrapper.dropoff {
+  width: 26px;
+  height: 26px;
+}
+
+.uber-map-pin-wrapper.driver {
+  width: 38px;
+  height: 38px;
+}
+
+.uber-map-pin-wrapper:active {
+  cursor: grabbing;
+}
+
+.uber-map-pin-bubble {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.06);
+  transition: transform 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.uber-map-pin-wrapper:hover .uber-map-pin-bubble {
+  transform: scale(1.15);
+}
+
+.uber-map-pin-core {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+}
+
+/* Pickup Marker: Sage Green (#728E6D) */
+.pickup-bubble {
+  border: 2px solid #728E6D;
+}
+.pickup-core {
+  background: #728E6D;
+}
+
+/* Pulse indicator for pickup */
+.uber-map-pin-pulse {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 32px;
+  height: 32px;
+  margin-top: -16px;
+  margin-left: -16px;
+  border-radius: 50%;
+  background: rgba(114, 142, 109, 0.35);
+  animation: map-pulse 2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+  pointer-events: none;
+  z-index: -1;
+}
+
+@keyframes map-pulse {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+/* Dropoff Marker: Forest Green (#15370D) */
+.dropoff-bubble {
+  border: 2px solid #15370D;
+}
+.dropoff-core {
+  background: #15370D;
+  border-radius: 2px; /* Distinct destination square */
+}
+
+/* Driver Marker */
+.uber-map-driver-disc {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #15370D;
+  box-shadow: 0 3px 10px rgba(21, 55, 13, 0.2), 0 0 0 1.5px rgba(21, 55, 13, 0.08);
+  transform-origin: center center;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Fallback Warning Badge: Warm Cream / Gold */
+.uber-map-fallback-banner {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #FFF2B4;
+  border: 1px solid #E5CD82;
+  color: #15370D;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 20px;
+  box-shadow: 0 2px 4px rgba(21, 55, 13, 0.08);
+}
+
+.uber-map-fallback-banner svg {
+  flex-shrink: 0;
+}
+
+/* Mode Selection Chips overlay */
+.uber-map-mode-chips {
+  position: absolute;
+  bottom: 12px;
+  left: 12px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  padding: 4px;
+  border-radius: 20px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.uber-map-mode-btn {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 14px;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary, #6b7280);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.uber-map-mode-btn.active.pickup {
+  background: rgba(114, 142, 109, 0.18);
+  color: #15370D;
+  font-weight: 600;
+}
+
+.uber-map-mode-btn.active.dropoff {
+  background: rgba(21, 55, 13, 0.12);
+  color: #15370D;
+  font-weight: 600;
+}
+
+/* Custom MapLibre control overrides */
+.maplibregl-ctrl-group {
+  border-radius: 8px !important;
+  box-shadow: 0 2px 6px rgba(21, 55, 13, 0.08) !important;
+  border: 1px solid rgba(21, 55, 13, 0.12) !important;
+  overflow: hidden;
+}
+
+.maplibregl-ctrl-group button {
+  width: 30px !important;
+  height: 30px !important;
+}
+
+.maplibregl-ctrl-attrib {
+  font-size: 10px !important;
+  background: rgba(255, 255, 255, 0.8) !important;
+  border-radius: 4px 0 0 0 !important;
+  padding: 2px 6px !important;
+}
+
+/* Nearby Supply Radar Discs (Privacy-Preserving) */
+.uber-map-radar-disc {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.uber-map-radar-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #728E6D;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 1px 3px rgba(21, 55, 13, 0.2);
+  z-index: 2;
+}
+
+.uber-map-radar-pulse {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background-color: rgba(114, 142, 109, 0.35);
+  animation: radar-pulse 2.5s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+  z-index: 1;
+}
+
+@keyframes radar-pulse {
+  0% {
+    transform: scale(0.6);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+/* Dark Mode Theme Overrides */
+.uber-map-container.theme-dark {
+  background: #0f172a;
+  border-color: #1e293b;
+}
+
+.uber-map-container.theme-dark .uber-map-mode-chips {
+  background: rgba(15, 23, 42, 0.9);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #94a3b8;
+}
+
+.uber-map-container.theme-dark .uber-map-mode-btn {
+  color: #94a3b8;
+}
+
+.uber-map-container.theme-dark .uber-map-mode-btn.active.pickup {
+  background: #064e3b;
+  color: #34d399;
+}
+
+.uber-map-container.theme-dark .uber-map-mode-btn.active.dropoff {
+  background: #1e293b;
+  color: #f8fafc;
+}
+
+.uber-map-container.theme-dark .maplibregl-ctrl-group {
+  background: #1e293b !important;
+  border-color: #334155 !important;
+}
+
+.uber-map-container.theme-dark .maplibregl-ctrl-group button {
+  background-color: #1e293b !important;
+  color: #f8fafc !important;
+}
+
+.uber-map-container.theme-dark .maplibregl-ctrl-attrib {
+  background: rgba(15, 23, 42, 0.8) !important;
+  color: #64748b !important;
+}
