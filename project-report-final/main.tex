@@ -1,0 +1,278 @@
+\documentclass{tietreport}
+
+% Packages
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{float}
+\usepackage{tikz}
+\usepackage{xcolor}
+\usepackage{tabularx}
+\usepackage{hyperref}
+
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric, shapes.misc}
+
+% Soft pink formula highlighting
+\definecolor{formulaPink}{RGB}{255,235,243}
+
+% Numbered formula in a soft pink box; preserves equation numbering.
+\newcommand{\pinkformula}[2][]{%
+  \begin{equation}
+    \begingroup
+    \setlength{\fboxsep}{7pt}%
+    \colorbox{formulaPink}{$\displaystyle #2$}%
+    \endgroup
+    \if\relax\detokenize{#1}\relax\else\label{#1}\fi
+  \end{equation}
+}
+
+% Diagram styles
+\tikzset{
+  flowbox/.style={
+    rectangle, rounded corners=3pt,
+    draw=blue!55!black, fill=blue!5,
+    line width=0.8pt, text width=2.25cm,
+    minimum height=0.95cm, align=center, font=\small
+  },
+  flowdecision/.style={
+    diamond, aspect=2.0,
+    draw=orange!75!black, fill=orange!10,
+    line width=0.8pt, text width=1.5cm,
+    align=center, font=\small, inner sep=2pt
+  },
+  flowarrow/.style={
+    -{Stealth[length=2mm]}, line width=0.8pt,
+    draw=gray!75!black
+  },
+  lifecyclebox/.style={
+    rectangle, rounded corners=4pt,
+    draw=#1, fill=#1!8, line width=0.9pt,
+    text width=2.15cm, minimum height=0.9cm,
+    align=center, font=\small
+  }
+}
+
+% Avoid unnecessary blank verso pages in classes using double-sided chapters.
+\let\cleardoublepage\clearpage
+
+% Bibliography configuration from the TIET template
+\usepackage[
+  date=year,
+  style=alphabetic,
+  backend=biber,
+  sorting=nty,
+  maxnames=5,
+  minnames=3,
+  maxalphanames=4,
+  minalphanames=3,
+  backref=true,
+  doi=false,
+  isbn=false,
+  url=false,
+  eprint=false
+]{biblatex}
+\addbibresource{references.bib}
+
+% ==================================================
+% TITLE PAGE: REPLACE THE PLACEHOLDERS
+% ==================================================
+
+
+\TitlePageHeader{UCS503 -- Software Engineering}
+
+
+\ProjectTitle{UberLite}
+
+\ProjectSubTitle{Design and Implementation of a Full-Stack
+Ride-Sharing Management System}
+
+
+\author{%
+  \texttt{1024030740} Ayush\\
+  \texttt{1024030749} Anshika\\
+  \texttt{1024030325} Gurleen Kaur%
+}
+
+\TitlePageSubText{%
+  Group: 3C53, BE, Computer Engineering%
+}
+
+\AdvisorName{Dr. Paramveer Kaur}
+
+\TitlePageFooterText{{%
+  \large End-Semester Evaluation \\[0.2cm]
+  \bfseries Computer Science and Engineering Department%
+  } \\[0.15cm]
+  Thapar Institute of Engineering and Technology, Patiala%
+}
+
+\usetikzlibrary{calc,fit,backgrounds}
+\definecolor{inkblue}{HTML}{2456A6}
+\definecolor{tealgreen}{HTML}{087F78}
+\definecolor{purpleaccent}{HTML}{8054B3}
+\definecolor{amberaccent}{HTML}{B76A16}
+\tikzset{block/.style={rounded corners=5pt,draw=#1,fill=#1!10,text width=3.1cm,minimum height=1.1cm,align=center,font=\small},link/.style={-{Stealth[length=2mm]},thick,gray!85!black}}
+\newcommand{\diagram}[2]{\begin{figure}[H]\centering\resizebox{.88\textwidth}{!}{#2}\caption{#1}\end{figure}}
+\begin{document}
+\raggedbottom
+\maketitle
+\tableofcontents
+\chapter{Introduction}
+\section{Background and Context}
+Ride-hailing platforms coordinate passengers, drivers, geographic information, pricing and trip records within a common digital workflow. UberLite is a full-stack software engineering project that demonstrates these operations through a web application with separate passenger and driver interfaces. The final implementation extends the mid-semester prototype with event-driven ride-status synchronization, optimized proximity search, interactive routing, concurrency safeguards and evaluation instrumentation.
+\subsection{Problem Statement}
+A ride-booking system must identify suitable available drivers, prevent conflicting assignments, enforce valid ride-state transitions and present consistent information to both parties. Repeated status polling creates unnecessary requests, while an unfiltered driver search performs distance calculations for candidates that may be far outside the requested area. UberLite addresses these problems through a modular API, indexed geographic filtering, transactional assignment and server-sent events.
+\section{Project Objectives}
+\begin{itemize}
+\item Provide secure registration, authentication and role-specific passenger and driver workflows.
+\item Enable location-based booking, vehicle selection, nearby-driver discovery and automated matching.
+\item Maintain ride-state consistency and reduce conflicting assignments under concurrent requests.
+\item Synchronize ride updates and visualize locations, routes and estimated travel information.
+\item Calculate transparent fares, preserve ride histories and collect post-ride feedback.
+\item Provide automated verification, measurable evaluation criteria and reproducible deployment configurations.
+\end{itemize}
+\chapter{Methodology and Design}
+\section{System Architecture}
+\subsection{High-Level Design}
+The application follows a layered client--server architecture. React components manage presentation and interaction; the Express API validates requests, authorizes users and delegates operations to service modules. Prisma provides typed database access to PostgreSQL. A separate event service delivers ride updates to relevant connected clients. Mapping and routing utilities communicate with external geographic services.
+\diagram{Layered architecture of UberLite}{\begin{tikzpicture}
+\node[block=inkblue] (p) at (-2.2,0) {Passenger dashboard};
+\node[block=inkblue] (d) at (2.2,0) {Driver dashboard};
+\node[block=purpleaccent] (api) at (0,-2.0) {Express REST API\\JWT, roles, Zod};
+\node[block=tealgreen] (svc) at (0,-4) {Application services\\Ride, matching, fare};
+\node[block=amberaccent] (db) at (0,-6) {Prisma ORM\\PostgreSQL};
+\node[block=purpleaccent] (sse) at (4.3,-4) {SSE event service};
+\node[block=tealgreen] (map) at (-4.3,-4) {MapLibre and OSRM routing};
+\draw[link] (p.south) -- ++(0,-.35) -| ([xshift=-.8cm]api.north);
+\draw[link] (d.south) -- ++(0,-.35) -| ([xshift=.8cm]api.north);
+\draw[link] (api.south)--(svc.north);\draw[link] (svc.south)--(db.north);\draw[link] (svc.east)--(sse.west);
+\draw[link,dashed] (sse.north) |- (d.east);
+\draw[link] (p.west) -- ++(-.45,0) -| (map.north);
+\end{tikzpicture}}
+\subsection{Technical Stack}
+\begin{table}[H]\centering\begin{tabularx}{\textwidth}{lX}\toprule Layer & Technology and purpose\\\midrule Frontend & React, TypeScript and Vite; component-based UI \cite{reactdocs}\\Backend & Node.js, Express and TypeScript; REST services \cite{expressdocs}\\Persistence & PostgreSQL and Prisma ORM \cite{postgresdocs,prismadocs}\\Security & JWT, bcryptjs, role middleware and Zod validation \cite{jwtdocs,zoddocs}\\Geospatial & MapLibre GL, OSRM-compatible routing and Haversine distance\\Communication & HTTP REST and Server-Sent Events\\Testing & Node test runner and tsx; frontend TypeScript tests\\Deployment & Docker Compose, Nginx and cloud configuration\\\bottomrule\end{tabularx}\caption{Final implementation technology stack}\end{table}
+\section{Implementation Details}
+\subsection{Module 1: Core Functionality}
+\subsubsection{Authentication and authorization}
+Passengers and drivers register and authenticate using credentials. Passwords are hashed using bcryptjs; JWTs identify authenticated users. Role-specific middleware restricts access to passenger and driver routes. Zod validators check input before service operations and centralized error handling returns appropriate HTTP errors.
+\subsubsection{Ride booking and lifecycle}
+Passengers provide pickup and destination coordinates and choose a vehicle category. A requested ride is persisted before matching. A matched driver can accept or reject the assignment; an accepted ride can be started and subsequently completed. Rejection permits reassignment and cancellation provides an alternative terminal state. Completion records the fare and makes the driver available again.
+\diagram{Nominal ride lifecycle and alternative paths}{\begin{tikzpicture}[node distance=.65cm and .65cm]
+\node[block=inkblue] (r) {REQUESTED};\node[block=purpleaccent,right=of r] (m) {MATCHED};\node[block=tealgreen,right=of m] (a) {ACCEPTED};\node[block=amberaccent,below=of a] (i) {IN\_PROGRESS};\node[block=tealgreen,left=of i] (c) {COMPLETED};\node[block=red!70!black,below=of r] (x) {CANCELLED};
+\draw[link](r)--(m);\draw[link](m)--(a);\draw[link](a)--(i);\draw[link](i)--(c);\draw[link](r)--(x);\draw[link](m.north)--++(0,.65)-|node[pos=.3,above,font=\scriptsize]{Reject / reassign}(r.north);\end{tikzpicture}}
+\subsubsection{Optimized driver matching}
+The service computes a geographic bounding box around the pickup and queries available drivers inside its coordinate ranges, optionally filtering by vehicle type. Valid candidates are then ranked using the Haversine distance. The default radius is 10 km and the default result limit is 10. Equal-distance candidates are prioritized by recent location update and then rating. For $k$ eligible candidates returned by the database, distance computation costs $O(k)$ and sorting costs $O(k\log k)$; database query cost depends on the execution plan and distribution of records.
+\pinkformula{a=\sin^2\left(\frac{\Delta\phi}{2}\right)+\cos\phi_1\cos\phi_2\sin^2\left(\frac{\Delta\lambda}{2}\right)}
+\pinkformula{d=2R\arcsin(\sqrt a)}
+Here $\phi$ and $\lambda$ are latitude and longitude in radians and $R$ is the Earth's approximate radius. The result is a straight-line geographic distance, not road distance \cite{haversine}.
+\diagram{Geographic filtering and nearest-driver selection}{\begin{tikzpicture}[node distance=.65cm and .8cm]
+\node[block=inkblue] (p) {Pickup and search options};\node[block=purpleaccent,right=of p] (b) {Compute bounding box};\node[block=tealgreen,right=of b] (q) {Query available drivers};\node[block=amberaccent,below=of q] (h) {Haversine distance and radius check};\node[block=purpleaccent,left=of h] (s) {Rank distance, freshness, rating};\node[block=tealgreen,left=of s] (a) {Reserve selected driver};\draw[link](p)--(b);\draw[link](b)--(q);\draw[link](q)--(h);\draw[link](h)--(s);\draw[link](s)--(a);\end{tikzpicture}}
+\subsubsection{Concurrency control}
+A driver-specific in-process lock coordinates assignment attempts. Within a database transaction the service rechecks ride ownership, requested status and driver availability. A conditional update reserves a driver only if still available; conflicting requests may receive HTTP 409. These measures reduce double-booking risk, but distributed concurrency guarantees require further verification across multiple backend instances.
+\diagram{Driver reservation under competing requests}{\begin{tikzpicture}
+\node[block=inkblue] (a) at (-2.3,0) {Ride request A};\node[block=inkblue] (b) at (2.3,0) {Ride request B};
+\node[block=purpleaccent] (lock) at (0,-2) {Driver lock and transaction};
+\node[block=amberaccent] (check) at (0,-4) {Conditional availability update};
+\node[block=tealgreen] (yes) at (-2.3,-6) {Reservation succeeds};\node[block=red!70!black] (no) at (2.3,-6) {Conflict / retry path};
+\draw[link](a.south)--++(0,-.35)-|([xshift=-.8cm]lock.north);\draw[link](b.south)--++(0,-.35)-|([xshift=.8cm]lock.north);
+\draw[link](lock.south)--(check.north);
+\draw[link]([xshift=-.8cm]check.south)--++(0,-.35)-|(yes.north);\draw[link]([xshift=.8cm]check.south)--++(0,-.35)-|(no.north);
+\end{tikzpicture}}
+\subsubsection{Fare calculation}
+Fare rules are fixed by vehicle category. The current time component is zero and the surge multiplier is one. Finalization stores the fare with payment status PENDING; this is not an integrated payment gateway.
+\pinkformula{F=(B+d\times r+T)\times S}
+\begin{table}[H]\centering\begin{tabular}{lrrr}\toprule Vehicle & Base (INR)& Per km (INR)& 5 km example (INR)\\\midrule Standard&30&12&90\\Premium&60&20&160\\XL&50&16&130\\\bottomrule\end{tabular}\caption{Implemented fare rules and illustrative calculated examples}\end{table}
+\subsection{Module 2: Secondary Features}
+\subsubsection{Real-time synchronization}
+The final system uses Server-Sent Events rather than the WebSocket design proposed in the prototype. REST requests remain responsible for state changes. The event service emits ride updates to relevant passenger and driver connections, maintains a 15-second heartbeat and removes closed connections. SSE is appropriate because status notifications primarily travel from the server to the browser.
+\diagram{REST mutations and server-to-client event delivery}{\begin{tikzpicture}
+\node[block=inkblue] (p) at (-2.3,0) {Passenger};
+\node[block=inkblue] (d) at (2.3,0) {Driver};
+\node[block=purpleaccent] (api) at (0,-2) {REST mutation endpoint};
+\node[block=amberaccent] (db) at (0,-4) {Persist ride state};
+\node[block=tealgreen] (sse) at (0,-6) {Publish ride\_update};
+\draw[link] (p.south)--++(0,-.35)-|([xshift=-.8cm]api.north);
+\draw[link] (d.south)--++(0,-.35)-|([xshift=.8cm]api.north);
+\draw[link] (api.south)--(db.north);\draw[link] (db.south)--(sse.north);
+\draw[link,dashed] (sse.west)--(-5,-6) |- (p.west);
+\draw[link,dashed] (sse.east)--(5,-6) |- (d.east);
+\node[font=\scriptsize,fill=white] at (-5,-3) {SSE};\node[font=\scriptsize,fill=white] at (5,-3) {SSE};
+\end{tikzpicture}}
+\subsubsection{Map visualization and routing}
+MapLibre GL renders interactive maps, pickup and destination pins and vehicle markers. The routing utility requests road geometry, distance and duration from OSRM-compatible endpoints, caches recent routes for five minutes and supports an approximate straight-line fallback when routing fails. Marker interpolation provides smoother movement between location samples. Approximate fallback routes should not be interpreted as verified road navigation.
+\subsubsection{History and feedback}
+Passenger and driver dashboards display active trips and previous rides. History retrieval and filtering support access to relevant records. Feedback stores a numeric rating and optional comment associated with a ride and its author. This separates historical feedback from the ride and user records.
+\subsubsection{Relational database design}
+Five principal entities represent users, driver profiles, rides, fares and feedback. Foreign keys associate rides with passengers and optionally drivers. A unique ride identifier in the Fare table enforces at most one fare record per ride. Indexes support availability, geographic filtering, ride status and history retrieval.
+\diagram{Entity relationships in the Prisma data model}{\begin{tikzpicture}
+\node[block=inkblue] (u) at (-2.4,0) {User\\PK: id; role};
+\node[block=purpleaccent] (d) at (2.4,0) {Driver\\PK: id; FK: userId};
+\node[block=tealgreen] (r) at (0,-2.5) {Ride\\PK: id; passengerId; driverId};
+\node[block=amberaccent] (f) at (-2.4,-5) {Fare\\PK: id; unique rideId};
+\node[block=purpleaccent] (b) at (2.4,-5) {Feedback\\PK: id; rideId; userId};
+\draw[gray,thick] (u.east)--node[above,font=\scriptsize]{1 : 0..1}(d.west);
+\draw[gray,thick] (u.south)--++(0,-.65)-|node[pos=.25,above,font=\scriptsize]{1 : N}([xshift=-.8cm]r.north);
+\draw[gray,thick] (d.south)--++(0,-.65)-|node[pos=.25,above,font=\scriptsize]{1 : N}([xshift=.8cm]r.north);
+\draw[gray,thick] ([xshift=-.8cm]r.south)--++(0,-.65)-|node[pos=.5,above,font=\scriptsize]{1 : 0..1}(f.north);
+\draw[gray,thick] ([xshift=.8cm]r.south)--++(0,-.65)-|node[pos=.5,above,font=\scriptsize]{1 : N}(b.north);
+\draw[gray,thick] (u.west)--(-5,0)--(-5,-6.3)--(2.4,-6.3)--node[right,font=\scriptsize]{1 : N}(b.south);
+\end{tikzpicture}}
+\subsubsection{Deployment}
+Docker Compose defines the PostgreSQL, backend and frontend services. Nginx serves the frontend and supports API proxying. The repository also contains Render and Vercel configurations. Environment variables separate deployment settings and secrets from application logic. The project frontend is hosted at \url{https://uberlite-frontend.vercel.app/}. The final interface captures supplied by the project team are presented in Chapter 3; the full live workflow was not independently verified for this report.
+\chapter{Results and Evaluation}
+\section{Testing Methodology}
+The repository includes backend and frontend automated test suites. Tests cover authentication, validation, matching, ride creation and transitions, fare computation, feedback, concurrent requests, history filtering, event synchronization, search efficiency, evaluation and scalability. Frontend tests cover routing, geocoding, telemetry, route guards, authentication and booking logic. Backend and frontend suites are executed separately with \texttt{npm test} in their respective directories.
+\begin{table}[H]\centering\begin{tabularx}{\textwidth}{lX}\toprule Test area & Expected behavior\\\midrule Authentication & Valid credentials accepted; unauthorized access rejected\\Matching & Available eligible driver selected within radius\\Concurrency & Competing assignment does not reserve an unavailable driver\\Lifecycle & Invalid transitions rejected; valid changes persisted\\Fare & Correct category-specific distance charge\\SSE & Relevant clients receive ride updates\\Routing & Route returned or approximate fallback provided\\History & Relevant records and filters handled correctly\\\bottomrule\end{tabularx}\caption{Representative test coverage and acceptance criteria}\end{table}
+The previous prototype report recorded 307 backend and 34 frontend passing tests (341 total) and a successful build. These are historical reported results, not a verified final-stage test count. The final repository contains additional suites; fresh execution logs are required before reporting final pass counts or build success.
+\section{Performance Metrics}
+The evaluation service supports six measurement categories. API instrumentation keeps a bounded in-memory buffer of recent request timings and calculates mean, minimum, maximum and percentile latency. Ride timestamps support assignment and workflow evaluation. The following table documents the metrics implemented, rather than inventing measured outcomes.
+\begin{table}[H]\centering\begin{tabularx}{\textwidth}{lX}\toprule Metric & Measurement approach\\\midrule Assignment time & Request-to-match and match-to-accept timestamp differences\\API latency & Mean, p50, p95 and p99 request duration\\Ride success & Match, acceptance, completion and cancellation rates\\Matching quality & Recorded driver-to-pickup distance and radius adherence\\Fare accuracy & Absolute and percentage differences; 5\% tolerance\\Workflow correctness & Audit status and timestamp consistency\\\bottomrule\end{tabularx}\caption{Implemented evaluation metrics}\end{table}
+\pinkformula{t_{\mathrm{assignment}}=t_{\mathrm{accepted}}-t_{\mathrm{requested}}}
+\pinkformula{\mathrm{Completion\ rate}=\frac{N_{\mathrm{completed}}}{N_{\mathrm{requested}}}\times100\%}
+Actual numerical performance depends on the test environment, database size, workload and external services. Matching evaluation uses recorded driver coordinates, which may differ from their coordinates at assignment time. It therefore does not independently establish historical matching accuracy. No production-scale latency or throughput claim is made without reproducible measurements.
+\clearpage
+\section{Application Interface Screenshots}
+The following six screenshots document the final UberLite v1.0 interface as captured by the project team. The deployed frontend is available at \url{https://uberlite-frontend.vercel.app/}. The captures illustrate visible workflows and interface states rather than independently verified performance measurements.
+\subsection{Authentication and Passenger Booking}
+The sign-in screen provides credential-based access, account creation and quick test-account shortcuts.
+\begin{figure}[H]\centering\includegraphics[width=\textwidth,height=.48\textheight,keepaspectratio]{screenshots/signin.png}\caption{Final authentication interface with passenger and driver test-account shortcuts.}\label{fig:final-signin}\end{figure}
+\clearpage
+\noindent\textbf{Passenger booking dashboard.} The passenger portal displays trip summaries and an interactive road route between pickup and destination.
+\begin{figure}[H]\centering\includegraphics[width=\textwidth,height=.65\textheight,keepaspectratio]{screenshots/passenger_booking.png}\caption{Passenger booking dashboard showing the Connaught Place--Cyber City route.}\label{fig:final-passenger_booking}\end{figure}
+\clearpage
+\subsection{Vehicle Selection and Fare Estimation}
+The interface displays Standard, Premium and Uber XL options. The illustrated Standard fare is approximately Rs.~314 for a 23.7 km route with an estimated duration of 28 minutes. The preview is distinct from the authoritative backend fare calculated at completion.
+\begin{figure}[H]\centering\includegraphics[width=.96\textwidth,height=.65\textheight,keepaspectratio]{screenshots/fare_estimate.png}\caption{Vehicle-tier selection and itemized route-based fare preview.}\label{fig:final-fare_estimate}\end{figure}
+\clearpage
+\subsection{Ride History and Pricing Transparency}
+The history view displays trip dates, locations, distances, driver names and fares, with filtering and rating controls.
+\begin{figure}[H]\centering\includegraphics[width=\textwidth,height=.29\textheight,keepaspectratio]{screenshots/ride_history.png}\caption{Passenger ride history with completed trips and rating controls.}\label{fig:final-ride_history}\end{figure}
+The pricing view exposes the base fare and per-kilometre rate for each vehicle tier.
+\begin{figure}[H]\centering\includegraphics[width=\textwidth,height=.29\textheight,keepaspectratio]{screenshots/fare_rates.png}\caption{Fare-rate schedule for Standard, Premium and Uber XL.}\label{fig:final-fare_rates}\end{figure}
+\clearpage
+\subsection{Driver Status and Telemetry}
+The driver console displays availability, vehicle registration, model, rating, coordinates and broadcast updates. Manual location controls and the map marker support location simulation. The captured driver is online and waiting for dispatches.
+\begin{figure}[H]\centering\includegraphics[width=.96\textwidth,height=.65\textheight,keepaspectratio]{screenshots/driver_dashboard.png}\caption{Driver console showing dispatch readiness, GPS telemetry and map-based vehicle positioning.}\label{fig:final-driver_dashboard}\end{figure}
+\section{Technical Development Progress}
+\diagram{Evolution from prototype to final implementation}{\begin{tikzpicture}[node distance=.7cm and .7cm]
+\node[block=inkblue] (a) {Foundation\\Database and authentication};\node[block=inkblue,right=of a] (b) {Core rides\\Matching and fares};\node[block=purpleaccent,right=of b] (c) {Prototype\\Dashboards and tests};\node[block=tealgreen,below=of c] (d) {Final stage\\SSE and maps};\node[block=tealgreen,left=of d] (e) {Optimization\\Bounding box and guards};\node[block=amberaccent,left=of e] (f) {Evaluation\\Metrics and deployment};\draw[link](a)--(b);\draw[link](b)--(c);\draw[link](c)--(d);\draw[link](d)--(e);\draw[link](e)--(f);\end{tikzpicture}}
+\section{Analysis}
+The final source code implements the principal improvements proposed at the prototype stage. Geographic prefiltering reduces the candidate set before exact distance calculations, while SSE allows the server to distribute state changes without relying exclusively on periodic requests. Transactional reservations improve consistency and map routing provides a richer interface. The evaluation service improves observability but does not by itself establish production performance. External routing availability, in-memory event distribution and the need for independently executed tests remain important limitations.
+\chapter{Conclusion}
+\section{Summary of Work}
+UberLite integrates authentication, ride booking, geographic matching, driver operations, fare calculation, history, feedback and real-time ride synchronization. The final implementation extends the earlier prototype through geographic query optimization, route visualization, event streaming, concurrency safeguards, evaluation instrumentation and deployment configuration.
+\section{Key Findings}
+A modular architecture separates interface, business logic and persistence. Geographic filtering and exact-distance ranking complement one another. REST and SSE serve different communication needs, while controlled state transitions and transactional updates reduce inconsistent records. Testing and evaluation must accompany implementation before reliability and scalability can be quantified.
+\section{Future Work and Recommendations}
+\begin{enumerate}
+\item Execute reproducible load tests against increasing driver populations and concurrent ride requests, recording latency percentiles and conflict outcomes.
+\item Introduce shared event distribution and verify transactional isolation for multi-instance deployments.
+\item Improve historical matching evaluation by recording coordinates at assignment time and assess location freshness explicitly.
+\item Integrate secure payment processing, receipts and reconciliation rather than treating fare persistence as payment completion.
+\item Evaluate route accuracy, accessibility, privacy and usability with representative users and devices.
+\end{enumerate}
+\section{Final Remarks}
+UberLite demonstrates a complete academic ride-hailing workflow and the application of software engineering principles to an integrated system. Its final architecture provides a practical foundation for further reliability, usability and scalability evaluation without claiming production readiness beyond the available evidence.
+\printbibliography[heading=bibintoc]
+\end{document}
