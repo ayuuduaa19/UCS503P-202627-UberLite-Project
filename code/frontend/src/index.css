@@ -1,35 +1,67 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
 
 :root {
   --font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --bg-base: #0b0f19;
-  --bg-surface: #111827;
-  --bg-surface-elevated: #1f2937;
-  --bg-surface-hover: #374151;
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-focus: rgba(0, 220, 130, 0.5);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  --text-primary: #f9fafb;
-  --text-secondary: #9ca3af;
-  --text-muted: #6b7280;
+  /* Botanical Palette: #15370D (Forest), #728E6D (Sage), #E5CD82 (Gold), #FFF2B4 (Cream) */
+  --palette-forest: #15370D;
+  --palette-sage: #728E6D;
+  --palette-gold: #E5CD82;
+  --palette-cream: #FFF2B4;
 
-  --accent-green: #00dc82;
-  --accent-green-hover: #00be70;
-  --accent-green-glow: rgba(0, 220, 130, 0.25);
+  /* Warm, organic neutral background ramp */
+  --bg-base: #faf8f2;
+  --bg-surface: #ffffff;
+  --bg-surface-elevated: #f4f0e4;
+  --bg-surface-hover: #ece7d6;
+  --bg-surface-active: #e2dcbe;
 
-  --accent-blue: #3b82f6;
-  --accent-amber: #f59e0b;
-  --accent-red: #ef4444;
+  /* Quiet hairline borders tinted with forest green */
+  --border-subtle: rgba(21, 55, 13, 0.08);
+  --border-muted: rgba(21, 55, 13, 0.16);
+  --border-strong: rgba(21, 55, 13, 0.28);
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 16px;
+  /* High-contrast typographic roles */
+  --text-primary: #15370D;
+  --text-secondary: #3b5037;
+  --text-muted: #647761;
+
+  /* Primary accent: Forest green with sage and gold accents */
+  --accent: #15370D;
+  --accent-hover: #10290a;
+  --accent-surface: rgba(114, 142, 109, 0.14);
+  --accent-border: rgba(114, 142, 109, 0.35);
+  --accent-text: #24521e;
+
+  /* Palette features */
+  --color-sage: #728E6D;
+  --color-sage-surface: rgba(114, 142, 109, 0.16);
+  --color-gold: #E5CD82;
+  --color-gold-deep: #8f6f1c;
+  --color-cream: #FFF2B4;
+  --color-cream-surface: rgba(255, 242, 180, 0.45);
+
+  /* Precision semantics */
+  --semantic-amber: #94711d;
+  --semantic-amber-surface: rgba(229, 205, 130, 0.22);
+  --semantic-amber-border: rgba(229, 205, 130, 0.55);
+
+  --semantic-red: #a82929;
+  --semantic-red-surface: rgba(168, 41, 41, 0.08);
+  --semantic-red-border: rgba(168, 41, 41, 0.25);
+
+  /* Mathematical nested corner radii */
+  --radius-panel: 16px;
+  --radius-card: 12px;
+  --radius-control: 8px;
+  --radius-badge: 4px;
   --radius-full: 9999px;
 
-  --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.3), 0 2px 4px -1px rgba(0, 0, 0, 0.2);
-  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.4), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
-  --shadow-glow: 0 0 20px rgba(0, 220, 130, 0.15);
+  /* Soft, diffused warm shadows */
+  --shadow-sm: 0 1px 2px rgba(21, 55, 13, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(21, 55, 13, 0.07), 0 2px 4px -1px rgba(21, 55, 13, 0.04);
+  --shadow-lg: 0 10px 15px -3px rgba(21, 55, 13, 0.09), 0 4px 6px -2px rgba(21, 55, 13, 0.05);
 }
 
 * {
@@ -53,44 +85,49 @@ button {
   cursor: pointer;
   border: none;
   background: none;
-  transition: all 0.18s ease;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, opacity 140ms ease;
 }
 
 input, select, textarea {
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: 0.9375rem;
+  color: var(--text-primary);
 }
 
 /* Utilities */
-.text-xs { font-size: 0.75rem; }
-.text-sm { font-size: 0.875rem; }
+.tabular-nums {
+  font-feature-settings: 'tnum';
+  font-variant-numeric: tabular-nums;
+}
+
+.text-xs { font-size: 0.75rem; line-height: 1rem; }
+.text-sm { font-size: 0.875rem; line-height: 1.25rem; }
 .text-muted { color: var(--text-muted); }
-.text-success { color: var(--accent-green); }
-.text-warning { color: var(--accent-amber); }
-.text-danger { color: var(--accent-red); }
+.text-secondary { color: var(--text-secondary); }
+.text-primary { color: var(--text-primary); }
+.text-success { color: var(--accent-text); }
+.text-warning { color: var(--semantic-amber); }
+.text-danger { color: var(--semantic-red); }
+.font-medium { font-weight: 500; }
 .font-semibold { font-weight: 600; }
 .mt-3 { margin-top: 0.75rem; }
 .mt-4 { margin-top: 1rem; }
 .text-center { text-align: center; }
 
-/* Pulse animations */
-.pulse-circle {
+/* Calm micro status dot */
+.status-dot {
   display: inline-block;
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background-color: var(--accent-green);
-  box-shadow: 0 0 8px var(--accent-green);
-  animation: pulse-ring 2s infinite;
+  background-color: var(--accent-text);
+  flex-shrink: 0;
 }
 
-.pulse-amber {
-  background-color: var(--accent-amber);
-  box-shadow: 0 0 8px var(--accent-amber);
+.status-dot-amber {
+  background-color: var(--semantic-amber);
 }
 
-@keyframes pulse-ring {
-  0% { transform: scale(0.95); opacity: 0.8; }
-  50% { transform: scale(1.15); opacity: 1; }
-  100% { transform: scale(0.95); opacity: 0.8; }
+.status-dot-muted {
+  background-color: var(--text-muted);
 }

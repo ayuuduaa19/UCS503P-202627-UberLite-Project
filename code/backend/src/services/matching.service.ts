@@ -29,6 +29,7 @@ export interface CandidateDriver {
   currentLng: number;
   distanceKm: number;
   estimatedArrivalMin: number;
+  lastLocationUpdate?: Date | null;
 }
 
 export interface MatchResult {
@@ -126,14 +127,20 @@ export class MatchingService {
           currentLng: driver.currentLng,
           distanceKm,
           estimatedArrivalMin,
+          lastLocationUpdate: driver.updatedAt ?? null,
         });
       }
     }
 
-    // Sort ascending by distance, breaking ties with higher rating
+    // Sort ascending by distance; if distances are tied, prioritize drivers with fresher periodic location updates, then rating
     candidates.sort((a, b) => {
-      if (a.distanceKm !== b.distanceKm) {
+      if (Math.abs(a.distanceKm - b.distanceKm) > 0.001) {
         return a.distanceKm - b.distanceKm;
+      }
+      const timeA = a.lastLocationUpdate ? new Date(a.lastLocationUpdate).getTime() : 0;
+      const timeB = b.lastLocationUpdate ? new Date(b.lastLocationUpdate).getTime() : 0;
+      if (timeA !== timeB) {
+        return timeB - timeA;
       }
       return b.rating - a.rating;
     });
@@ -313,7 +320,7 @@ export class MatchingService {
       let matchResult: MatchResult;
       if (typeof prisma.$transaction === 'function') {
         try {
-          matchResult = await prisma.$transaction(executeTx);
+          matchResult = await prisma.$transaction(executeTx, { maxWait: 10000, timeout: 20000 });
         } catch (err: any) {
           if (err?.name === 'PrismaClientInitializationError') {
             matchResult = await executeTx(prisma);
@@ -369,10 +376,38 @@ export class MatchingService {
     }
 
     const pickupCoords = { lat: ride.pickupLat, lng: ride.pickupLng };
-    const candidates = await this.findAvailableDrivers(pickupCoords, {
+    const effectiveVehicleType = options.vehicleType ?? ride.vehicleType ?? undefined;
+    const searchOptions: Partial<MatchingOptions> = {
       ...options,
-      limit: Math.max(options.limit ?? 10, 10),
+      vehicleType: effectiveVehicleType,
+    };
+
+    let candidates = await this.findAvailableDrivers(pickupCoords, {
+      ...searchOptions,
+      limit: Math.max(searchOptions.limit ?? 10, 10),
     });
+
+    // If no candidate is within initial radius, progressively expand radius up to 100km
+    // (critical for demos, wide suburban dispatches, and inter-city routes like Patiala to Ambala)
+    if (candidates.length === 0) {
+      const expandedRadius = Math.max(searchOptions.maxRadiusKm ?? 10.0, 100.0);
+      candidates = await this.findAvailableDrivers(pickupCoords, {
+        ...searchOptions,
+        maxRadiusKm: expandedRadius,
+        limit: Math.max(searchOptions.limit ?? 10, 10),
+      });
+    }
+
+    // If still no candidate and a specific vehicleType was requested, fall back to any available online driver
+    if (candidates.length === 0 && searchOptions.vehicleType) {
+      const expandedRadius = Math.max(searchOptions.maxRadiusKm ?? 10.0, 100.0);
+      candidates = await this.findAvailableDrivers(pickupCoords, {
+        ...searchOptions,
+        vehicleType: undefined,
+        maxRadiusKm: expandedRadius,
+        limit: Math.max(searchOptions.limit ?? 10, 10),
+      });
+    }
 
     if (candidates.length === 0) {
       throw new AppError(
@@ -478,6 +513,7 @@ export class MatchingService {
       currentLng: driver.currentLng!,
       distanceKm,
       estimatedArrivalMin,
+      lastLocationUpdate: driver.updatedAt ?? null,
     };
 
     return await this.executeDriverAssignmentTx(ride.id, candidateInfo, authenticatedPassengerId);

@@ -1,6 +1,7 @@
-import { RideStatus } from '@prisma/client';
+import { RideStatus, VehicleType } from '@prisma/client';
 import { prisma } from '../lib/prisma';
 import { AppError } from '../middleware/errorHandler';
+import { calculateDistance, estimateTravelTimeMinutes } from '../utils/location';
 import { concurrencyCoordinator } from '../utils/concurrency';
 import { CreateRideInput } from '../validators/ride.validator';
 import { RideHistoryFilterInput } from '../validators/feedback.validator';
@@ -53,11 +54,15 @@ export class RideService {
 
         if (Array.isArray(rides)) {
           return (
-            rides.find(
-              (r) =>
-                r.passengerId === passengerId &&
-                RideService.ACTIVE_STATUSES.includes(r.status)
-            ) || null
+            rides.find((r) => {
+              if (r.passengerId !== passengerId || !RideService.ACTIVE_STATUSES.includes(r.status)) {
+                return false;
+              }
+              const isStale =
+                r.createdAt &&
+                Date.now() - new Date(r.createdAt).getTime() > 2 * 60 * 60 * 1000;
+              return !isStale;
+            }) || null
           );
         }
       }
@@ -147,7 +152,14 @@ export class RideService {
       if (!options?.allowConcurrent) {
         const activeRide = await this.getActiveRideForPassenger(passengerId).catch(() => null);
         if (activeRide) {
-          throw new AppError('Passenger already has an active ride in progress', 409);
+          const isStale =
+            activeRide.createdAt &&
+            Date.now() - new Date(activeRide.createdAt).getTime() > 2 * 60 * 60 * 1000;
+          if (isStale) {
+            await this.cancelRide(activeRide.id, passengerId).catch(() => null);
+          } else {
+            throw new AppError('Passenger already has an active ride in progress', 409);
+          }
         }
       }
 
@@ -162,6 +174,7 @@ export class RideService {
           dropoffLng: input.dropoffLng ?? 0.0,
           distanceKm: input.distanceKm ?? null,
           durationMin: input.durationMin ?? null,
+          vehicleType: input.vehicleType ?? VehicleType.STANDARD,
           status: RideStatus.REQUESTED,
         },
         include: {
@@ -201,7 +214,10 @@ export class RideService {
             vehicleModel: true,
             vehiclePlate: true,
             vehicleColor: true,
+            currentLat: true,
+            currentLng: true,
             rating: true,
+            updatedAt: true,
             user: {
               select: {
                 id: true,
@@ -227,7 +243,7 @@ export class RideService {
   async getPassengerRideHistory(
     passengerId: string,
     filterOrStatus?: RideStatus | RideHistoryFilterInput
-  ) {
+  ): Promise<any[]> {
     const filter: RideHistoryFilterInput =
       typeof filterOrStatus === 'string'
         ? { status: filterOrStatus as RideStatus }
@@ -363,7 +379,7 @@ export class RideService {
   async getDriverRideHistory(
     driverUserId: string,
     filterOrStatus?: RideStatus | RideHistoryFilterInput
-  ) {
+  ): Promise<any[]> {
     const filter: RideHistoryFilterInput =
       typeof filterOrStatus === 'string'
         ? { status: filterOrStatus as RideStatus }
@@ -514,10 +530,23 @@ export class RideService {
             vehicleType: true,
             vehicleModel: true,
             vehiclePlate: true,
+            vehicleColor: true,
+            currentLat: true,
+            currentLng: true,
             rating: true,
+            updatedAt: true,
+            user: {
+              select: {
+                id: true,
+                name: true,
+                phone: true,
+                email: true,
+              },
+            },
           },
         },
         fare: true,
+        feedbacks: true,
       },
     });
 
@@ -526,6 +555,51 @@ export class RideService {
     }
 
     return ride;
+  }
+
+  /**
+   * Task 43: Get real-time ride tracking telemetry using periodic driver location updates
+   */
+  async getRideTracking(rideId: string, requestingPassengerId?: string) {
+    const ride = await this.getRideById(rideId);
+
+    if (requestingPassengerId && ride.passengerId !== requestingPassengerId) {
+      throw new AppError('Unauthorized: Ride belongs to a different passenger', 403);
+    }
+
+    let trackingData = null;
+    const driverAny = ride.driver as any;
+    if (driverAny && driverAny.currentLat != null && driverAny.currentLng != null) {
+      const driverCoords = { lat: driverAny.currentLat, lng: driverAny.currentLng };
+
+      // Determine current destination based on ride status:
+      // MATCHED / ACCEPTED -> Driver heading to Pickup
+      // IN_PROGRESS -> Driver heading to Dropoff
+      const isHeadingToPickup = ride.status === RideStatus.MATCHED || ride.status === RideStatus.ACCEPTED;
+      const targetCoords = isHeadingToPickup
+        ? { lat: ride.pickupLat, lng: ride.pickupLng }
+        : { lat: ride.dropoffLat, lng: ride.dropoffLng };
+      const targetAddress = isHeadingToPickup ? ride.pickupAddress : ride.dropoffAddress;
+      const targetType = isHeadingToPickup ? 'PICKUP' : 'DROPOFF';
+
+      const distanceToTargetKm = calculateDistance(driverCoords, targetCoords, { unit: 'km', decimals: 2 });
+      const estimatedArrivalMin = estimateTravelTimeMinutes(distanceToTargetKm, 30, 1);
+
+      trackingData = {
+        driverDistanceToTargetKm: distanceToTargetKm,
+        estimatedArrivalMin,
+        targetType,
+        targetAddress,
+        targetCoords,
+        driverCurrentLocation: driverCoords,
+        lastDriverLocationUpdate: driverAny.updatedAt || new Date(),
+      };
+    }
+
+    return {
+      ride,
+      tracking: trackingData,
+    };
   }
 
   /**
@@ -932,6 +1006,107 @@ export class RideService {
       const [cancelledRide] = await prisma.$transaction(updates);
       realtimeService.emitRideUpdate(cancelledRide, RideStatus.CANCELLED);
       return cancelledRide;
+    });
+  }
+
+  /**
+   * Advance ride to the next status (passenger-initiated, for demo/testing).
+   *
+   * Supported transitions:
+   *   MATCHED     → ACCEPTED
+   *   ACCEPTED    → IN_PROGRESS
+   *   IN_PROGRESS → COMPLETED (also frees up the driver)
+   *
+   * Only the ride's passenger may call this.
+   */
+  async advanceRideStatus(rideId: string, passengerId: string) {
+    return concurrencyCoordinator.withLock(`ride:${rideId}`, async () => {
+      const ride = await prisma.ride.findUnique({
+        where: { id: rideId },
+        include: {
+          driver: {
+            select: {
+              id: true,
+              vehicleType: true,
+              vehicleModel: true,
+              vehiclePlate: true,
+              vehicleColor: true,
+              rating: true,
+              user: {
+                select: { id: true, name: true, phone: true, email: true },
+              },
+            },
+          },
+        },
+      });
+
+      if (!ride) {
+        throw new AppError('Ride not found', 404);
+      }
+
+      if (ride.passengerId !== passengerId) {
+        throw new AppError('Unauthorized: Ride belongs to a different passenger', 403);
+      }
+
+      const transitions: Record<string, RideStatus> = {
+        MATCHED: RideStatus.ACCEPTED,
+        ACCEPTED: RideStatus.IN_PROGRESS,
+        IN_PROGRESS: RideStatus.COMPLETED,
+      };
+
+      const nextStatus = transitions[ride.status];
+      if (!nextStatus) {
+        throw new AppError(
+          `Cannot advance ride from status '${ride.status}'. ` +
+            `Allowed statuses: MATCHED, ACCEPTED, IN_PROGRESS`,
+          400
+        );
+      }
+
+      const data: Record<string, any> = { status: nextStatus };
+      if (nextStatus === RideStatus.ACCEPTED) data.acceptedAt = new Date();
+      if (nextStatus === RideStatus.IN_PROGRESS) data.startedAt = new Date();
+      if (nextStatus === RideStatus.COMPLETED) data.completedAt = new Date();
+
+      const txOps: any[] = [
+        prisma.ride.update({
+          where: { id: rideId },
+          data,
+          include: {
+            passenger: {
+              select: { id: true, name: true, phone: true, email: true },
+            },
+            driver: {
+              select: {
+                id: true,
+                vehicleType: true,
+                vehicleModel: true,
+                vehiclePlate: true,
+                vehicleColor: true,
+                rating: true,
+                user: {
+                  select: { id: true, name: true, phone: true, email: true },
+                },
+              },
+            },
+            fare: true,
+            feedbacks: true,
+          },
+        }),
+      ];
+
+      // When completing, free the driver for new rides
+      if (nextStatus === RideStatus.COMPLETED && ride.driverId) {
+        txOps.push(
+          prisma.driver.update({
+            where: { id: ride.driverId },
+            data: { isAvailable: true },
+          })
+        );
+      }
+
+      const [updatedRide] = await prisma.$transaction(txOps);
+      return updatedRide;
     });
   }
 }

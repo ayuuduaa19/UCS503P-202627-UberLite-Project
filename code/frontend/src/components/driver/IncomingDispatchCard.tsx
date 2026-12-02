@@ -1,6 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState, useMemo } from 'react';
 import { apiClient } from '../../api/client';
 import type { Ride } from '../../types';
+import { ClockIcon } from '../common/Icons';
+import { calculateFareBreakdown, type VehicleType } from '../../utils/fare.ts';
+import { calculateRideDistance } from '../../utils/location.ts';
 
 interface IncomingDispatchCardProps {
   ride: Ride;
@@ -20,13 +23,13 @@ export const IncomingDispatchCard: React.FC<IncomingDispatchCardProps> = ({
   const [countdown, setCountdown] = useState<number>(ACCEPTANCE_TIMEOUT_SEC);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Countdown timer — auto-reject when it reaches 0
   useEffect(() => {
     timerRef.current = setInterval(() => {
       setCountdown((prev) => {
         if (prev <= 1) {
           clearInterval(timerRef.current!);
           timerRef.current = null;
+          apiClient.rejectRide(ride.id).catch(() => {});
           onRejected();
           return 0;
         }
@@ -49,21 +52,22 @@ export const IncomingDispatchCard: React.FC<IncomingDispatchCardProps> = ({
     }
     setIsProcessing(true);
     setErrorMessage(null);
+
+    // Optimistically update parent immediately to eliminate action lag
+    onAccepted({ ...ride, status: 'ACCEPTED' });
+
     try {
       const res = await apiClient.acceptRide(ride.id);
-      // Backend returns { data: { ride } }
       const accepted = (res.data as any)?.ride ?? res.data;
-      onAccepted(accepted ?? { ...ride, status: 'ACCEPTED' });
+      if (accepted) {
+        onAccepted(accepted);
+      }
     } catch (err: any) {
       if (err.statusCode === 409 || err.statusCode === 400) {
-        // Ride was already accepted or rejected by another driver — dismiss
-        setErrorMessage(err.message || 'Ride is no longer available.');
-        setTimeout(() => onRejected(), 1500);
-      } else if (err.statusCode === 401 || err.statusCode === 403) {
-        setErrorMessage('You are not authorised to accept this ride.');
-      } else {
-        // Network error – optimistically accept to not block the driver UX
-        onAccepted({ ...ride, status: 'ACCEPTED' });
+        if (!err.message?.toLowerCase().includes('already')) {
+          setErrorMessage(err.message || 'Ride is no longer available.');
+          setTimeout(() => onRejected(), 1200);
+        }
       }
     } finally {
       setIsProcessing(false);
@@ -77,51 +81,61 @@ export const IncomingDispatchCard: React.FC<IncomingDispatchCardProps> = ({
     }
     setIsProcessing(true);
     setErrorMessage(null);
+
+    // Optimistically notify parent immediately so incoming card disappears without delay
+    onRejected();
+
     try {
       await apiClient.rejectRide(ride.id);
-      onRejected();
-    } catch (err: any) {
-      if (err.statusCode === 409 || err.statusCode === 400) {
-        // Already rejected/completed — just dismiss
-        onRejected();
-      } else {
-        // Network error – still dismiss to avoid blocking the driver
-        onRejected();
-      }
+    } catch {
+      // Ignore background reject error
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const urgency = countdown <= 10 ? 'critical' : countdown <= 20 ? 'warning' : 'normal';
-  const timerColor = urgency === 'critical' ? '#ef4444' : urgency === 'warning' ? '#f59e0b' : '#00dc82';
+  const timerColor = countdown <= 10 ? 'var(--semantic-red)' : countdown <= 20 ? 'var(--semantic-amber)' : 'var(--accent-text)';
   const progressPct = (countdown / ACCEPTANCE_TIMEOUT_SEC) * 100;
 
-  const estimatedFare = ride.fare?.totalFare;
-  const distKm = ride.distanceKm;
+  const distKm =
+    ride.distanceKm ??
+    calculateRideDistance(
+      { lat: ride.pickupLat, lng: ride.pickupLng },
+      { lat: ride.dropoffLat, lng: ride.dropoffLng },
+      2
+    );
+
+  const estimatedFare = useMemo(() => {
+    if (ride.fare?.totalFare != null) return ride.fare.totalFare;
+    if (distKm != null && distKm > 0) {
+      const vType = (ride.vehicleType as VehicleType) || (ride.driver?.vehicleType as VehicleType) || 'STANDARD';
+      return calculateFareBreakdown(distKm, vType).totalFare;
+    }
+    return null;
+  }, [ride.fare?.totalFare, distKm, ride.vehicleType, ride.driver?.vehicleType]);
 
   return (
-    <div className={`card dispatch-card pulse-glow dispatch-urgency-${urgency}`}>
-      {/* Timer Bar */}
+    <div className="card dispatch-card">
+      {/* Precision Timer Bar */}
       <div className="dispatch-timer-bar">
         <div
           className="dispatch-timer-fill"
-          style={{ width: `${progressPct}%`, background: timerColor }}
+          style={{ width: `${progressPct}%`, backgroundColor: timerColor }}
         />
       </div>
 
       <div className="card-header dispatch-header">
         <div className="dispatch-badge">
-          <span className="pulse-circle pulse-amber"></span>
-          <span>⚡ INCOMING RIDE DISPATCH</span>
+          <span className="status-dot status-dot-amber"></span>
+          <span>Incoming dispatch</span>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-          <span className="dispatch-distance text-xs font-semibold">
-            {distKm != null ? `${distKm.toFixed(1)} km trip` : '—'}
+          <span className="dispatch-distance text-xs font-medium tabular-nums text-muted">
+            {distKm != null ? `${distKm.toFixed(1)} km corridor` : '—'}
           </span>
-          <div className="dispatch-timer-pill" style={{ color: timerColor }}>
-            <span className="dispatch-timer-icon">⏱</span>
-            <span className="dispatch-timer-count">{countdown}s</span>
+          <div className="dispatch-timer-pill tabular-nums" style={{ color: timerColor }}>
+            <ClockIcon size={13} color="currentColor" />
+            <span>{countdown}s</span>
           </div>
         </div>
       </div>
@@ -131,21 +145,24 @@ export const IncomingDispatchCard: React.FC<IncomingDispatchCardProps> = ({
       {/* Route Summary */}
       <div className="trip-route-summary">
         <div className="route-stop">
-          <span className="pin-symbol">🟢</span>
+          <div className="waypoint-indicator" style={{ marginTop: '3px' }}>
+            <span className="waypoint-ring"></span>
+          </div>
           <div>
-            <div className="stop-label text-xs text-muted">PICKUP PASSENGER</div>
+            <div className="stop-label text-muted">Pickup passenger</div>
             <div className="stop-address">{ride.pickupAddress}</div>
           </div>
         </div>
         <div className="route-connector">
           <span className="route-line-dot"></span>
           <span className="route-line-dot"></span>
-          <span className="route-line-dot"></span>
         </div>
         <div className="route-stop">
-          <span className="pin-symbol">🔴</span>
+          <div className="waypoint-indicator" style={{ marginTop: '3px' }}>
+            <span className="waypoint-square"></span>
+          </div>
           <div>
-            <div className="stop-label text-xs text-muted">DESTINATION</div>
+            <div className="stop-label text-muted">Destination</div>
             <div className="stop-address">{ride.dropoffAddress}</div>
           </div>
         </div>
@@ -154,14 +171,14 @@ export const IncomingDispatchCard: React.FC<IncomingDispatchCardProps> = ({
       {/* Fare & Trip Info */}
       <div className="dispatch-fare-preview">
         <div className="dispatch-fare-col">
-          <span className="text-xs text-muted">Est. Payout</span>
-          <span className="dispatch-amount">
-            {estimatedFare != null ? `₹${estimatedFare.toFixed(0)}` : '—'}
+          <span className="text-xs text-muted">Est. payout</span>
+          <span className="dispatch-amount tabular-nums">
+            {estimatedFare != null ? `₹${Math.round(estimatedFare)}` : '—'}
           </span>
         </div>
         <div className="dispatch-fare-col">
           <span className="text-xs text-muted">Distance</span>
-          <span className="dispatch-amount text-info">
+          <span className="dispatch-amount tabular-nums text-secondary">
             {distKm != null ? `${distKm.toFixed(1)} km` : '—'}
           </span>
         </div>
@@ -180,7 +197,7 @@ export const IncomingDispatchCard: React.FC<IncomingDispatchCardProps> = ({
           onClick={handleReject}
           disabled={isProcessing}
         >
-          {isProcessing ? '...' : '✕ Decline'}
+          {isProcessing ? '…' : 'Decline'}
         </button>
         <button
           id="dispatch-accept-btn"
@@ -189,7 +206,7 @@ export const IncomingDispatchCard: React.FC<IncomingDispatchCardProps> = ({
           onClick={handleAccept}
           disabled={isProcessing}
         >
-          {isProcessing ? 'Accepting...' : '✓ Accept Ride'}
+          {isProcessing ? 'Accepting…' : 'Accept dispatch'}
         </button>
       </div>
     </div>

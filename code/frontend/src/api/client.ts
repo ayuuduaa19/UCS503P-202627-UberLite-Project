@@ -9,8 +9,16 @@ import type {
   RideEventPayload,
 } from '../types';
 
-const API_BASE_URL =
+const rawApiBaseUrl =
   import.meta.env.VITE_API_URL || import.meta.env.VITE_API_BASE_URL || '';
+
+const API_BASE_URL =
+  rawApiBaseUrl &&
+  !rawApiBaseUrl.startsWith('http://') &&
+  !rawApiBaseUrl.startsWith('https://') &&
+  !rawApiBaseUrl.startsWith('/')
+    ? `https://${rawApiBaseUrl}`
+    : rawApiBaseUrl;
 
 class ApiClient {
   private baseUrl: string;
@@ -71,6 +79,9 @@ class ApiClient {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
+      if (response.status === 401) {
+        this.removeToken();
+      }
       const errorMessage =
         data?.error?.message ||
         data?.message ||
@@ -121,8 +132,9 @@ class ApiClient {
   public async login(email: string, password: string): Promise<ApiResponse<AuthResponse>> {
     const res = await this.post<AuthResponse>('/api/auth/login', { email, password });
     if (res.data?.token) {
+      const driver = res.data.driver || (res.data.user as any)?.driverProfile || null;
       this.setToken(res.data.token);
-      this.setStoredUser(res.data.user, res.data.driver);
+      this.setStoredUser(res.data.user, driver);
     }
     return res;
   }
@@ -184,8 +196,42 @@ class ApiClient {
     return this.get<Ride>(`/api/passenger/rides/${rideId}`);
   }
 
-  public async matchRide(rideId: string): Promise<ApiResponse<Ride>> {
-    return this.post<Ride>(`/api/passenger/rides/${rideId}/match`);
+  public async getNearbyDrivers(params: {
+    pickupLat: number;
+    pickupLng: number;
+    maxRadiusKm?: number;
+    vehicleType?: VehicleType;
+    limit?: number;
+  }): Promise<ApiResponse<{
+    drivers: any[];
+    count: number;
+    summary?: {
+      radiusKm: number;
+      availableCount: number;
+      estimatedPickupWaitMin: number;
+      coarsePositions: Array<{ approxLat: number; approxLng: number; vehicleType: string }>;
+    };
+  }>> {
+    return this.post('/api/passenger/drivers/nearby', params);
+  }
+
+  public async getRideTracking(rideId: string): Promise<ApiResponse<any>> {
+    return this.get<any>(`/api/passenger/rides/${rideId}/track`);
+  }
+
+  public async matchRide(
+    rideId: string,
+    options?: { maxRadiusKm?: number; vehicleType?: VehicleType }
+  ): Promise<ApiResponse<Ride>> {
+    return this.post<Ride>(`/api/passenger/rides/${rideId}/match`, options || {});
+  }
+
+  public async assignRideDriver(rideId: string, driverId: string): Promise<ApiResponse<Ride>> {
+    return this.post<Ride>(`/api/passenger/rides/${rideId}/assign`, { driverId });
+  }
+
+  public async cancelRide(rideId: string): Promise<ApiResponse<Ride>> {
+    return this.patch<Ride>(`/api/passenger/rides/${rideId}/cancel`);
   }
 
   public async estimateFare(payload: {

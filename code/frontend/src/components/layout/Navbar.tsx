@@ -1,45 +1,53 @@
 import React from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
+import { UserIcon, CarIcon } from '../common/Icons';
 
 interface NavbarProps {
   onOpenAuth: () => void;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
-  const { user, driver, isAuthenticated, logout, setDemoUser } = useAuth();
+  const { user, driver, isAuthenticated, logout } = useAuth();
   const { currentPath, navigate } = useRouter();
 
-  const isPassengerView = currentPath.startsWith('/passenger') || currentPath === '/';
-  const isDriverView = currentPath.startsWith('/driver');
+  const isPassengerView = isAuthenticated && (currentPath.startsWith('/passenger') || currentPath === '/');
+  const isDriverView = isAuthenticated && currentPath.startsWith('/driver');
 
   return (
     <header className="navbar">
       <div className="navbar-container">
-        <div className="brand-section" onClick={() => navigate('/')}>
+        <div className="brand-section" onClick={() => navigate(isAuthenticated ? (user?.role === 'DRIVER' ? '/driver' : '/passenger') : '/login')}>
           <div className="brand-logo">
-            <span className="logo-dot"></span>
             <span className="brand-name">Uber<span className="brand-accent">Lite</span></span>
           </div>
           <span className="brand-tag">v1.0</span>
         </div>
 
-        <nav className="nav-links">
-          <button
-            className={`nav-item ${isPassengerView ? 'active' : ''}`}
-            onClick={() => navigate('/passenger')}
-          >
-            <span className="nav-icon">👤</span>
-            Passenger Area
-          </button>
-          <button
-            className={`nav-item ${isDriverView ? 'active' : ''}`}
-            onClick={() => navigate('/driver')}
-          >
-            <span className="nav-icon">🚗</span>
-            Driver Area
-          </button>
-        </nav>
+        {isAuthenticated && (
+          <nav className="nav-links">
+            {user?.role === 'PASSENGER' && (
+              <button
+                className={`nav-item ${isPassengerView ? 'active' : ''}`}
+                onClick={() => navigate('/passenger')}
+              >
+                <span className="nav-icon"><UserIcon size={15} /></span>
+                <span className="nav-text-desktop">Passenger Area</span>
+                <span className="nav-text-mobile">Passenger</span>
+              </button>
+            )}
+            {user?.role === 'DRIVER' && (
+              <button
+                className={`nav-item ${isDriverView ? 'active' : ''}`}
+                onClick={() => navigate('/driver')}
+              >
+                <span className="nav-icon"><CarIcon size={15} /></span>
+                <span className="nav-text-desktop">Driver Area</span>
+                <span className="nav-text-mobile">Driver</span>
+              </button>
+            )}
+          </nav>
+        )}
 
         <div className="nav-actions">
           {isAuthenticated && user ? (
@@ -49,34 +57,18 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenAuth }) => {
                 <div className="user-meta">
                   <span className="user-name">{user.name}</span>
                   <span className={`user-role-pill role-${user.role.toLowerCase()}`}>
-                    {user.role} {driver ? `⭐ ${driver.rating.toFixed(1)}` : ''}
+                    {user.role} {driver ? `★ ${driver.rating.toFixed(1)}` : ''}
                   </span>
                 </div>
               </div>
               <button className="btn btn-sm btn-outline" onClick={logout}>
-                Log Out
+                Sign out
               </button>
             </div>
           ) : (
             <div className="auth-buttons">
-              <div className="demo-switchers">
-                <button
-                  className="btn btn-xs btn-ghost"
-                  title="Demo Passenger"
-                  onClick={() => setDemoUser('PASSENGER')}
-                >
-                  ⚡ Alice (Passenger)
-                </button>
-                <button
-                  className="btn btn-xs btn-ghost"
-                  title="Demo Driver"
-                  onClick={() => setDemoUser('DRIVER')}
-                >
-                  ⚡ Bob (Driver)
-                </button>
-              </div>
               <button className="btn btn-sm btn-primary" onClick={onOpenAuth}>
-                Sign In / Register
+                Sign in
               </button>
             </div>
           )}

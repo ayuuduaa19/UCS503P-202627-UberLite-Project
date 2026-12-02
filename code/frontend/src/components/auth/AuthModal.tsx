@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useRouter } from '../../context/RouterContext';
 import { apiClient } from '../../api/client';
 import type { VehicleType } from '../../types';
+import { UserIcon, CarIcon, CloseIcon } from '../common/Icons';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -10,7 +11,7 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
-  const { login, register, setDemoUser } = useAuth();
+  const { login, register } = useAuth();
   const { navigate, setActiveTab } = useRouter();
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [role, setRole] = useState<'PASSENGER' | 'DRIVER'>('PASSENGER');
@@ -68,31 +69,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       }
       onClose();
     } catch (err: any) {
-      setErrorMessage(err.message || 'Authentication failed');
+      const msg =
+        (Array.isArray(err.details) && err.details[0]?.message) ||
+        err.message ||
+        'Authentication failed. Please check your credentials.';
+      setErrorMessage(msg);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const handleQuickDemo = (demoRole: 'PASSENGER' | 'DRIVER') => {
-    setDemoUser(demoRole);
-    if (demoRole === 'DRIVER') {
-      navigate('/driver');
-      setActiveTab('status');
+  const handlePresetFill = (presetRole: 'PASSENGER' | 'DRIVER') => {
+    setTab('login');
+    setErrorMessage(null);
+    if (presetRole === 'PASSENGER') {
+      setEmail('alice.passenger@uberlite.local');
+      setPassword('password123');
     } else {
-      navigate('/passenger');
-      setActiveTab('book');
+      setEmail('rajesh.driver@uberlite.local');
+      setPassword('password123');
     }
-    onClose();
   };
 
   return (
     <div className="modal-backdrop">
       <div className="modal-card auth-modal-card">
         <div className="modal-header">
-          <h3>{tab === 'login' ? 'Sign In to UberLite' : 'Create UberLite Account'}</h3>
-          <button className="btn-close" onClick={onClose}>
-            ✕
+          <h3>{tab === 'login' ? 'Sign in to UberLite' : 'Create UberLite account'}</h3>
+          <button className="btn-close" onClick={onClose} aria-label="Close">
+            <CloseIcon size={16} />
           </button>
         </div>
 
@@ -102,7 +107,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             className={`auth-tab-btn ${tab === 'login' ? 'active' : ''}`}
             onClick={() => setTab('login')}
           >
-            Sign In
+            Sign in
           </button>
           <button
             type="button"
@@ -117,22 +122,24 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           {errorMessage && <div className="alert alert-error">{errorMessage}</div>}
 
           {tab === 'register' && (
-            <div className="role-toggle-group">
-              <label className="section-label">Register As</label>
+            <div className="role-toggle-group" style={{ marginBottom: '1rem' }}>
+              <label className="section-label">Account type</label>
               <div className="role-buttons">
                 <button
                   type="button"
                   className={`btn-role ${role === 'PASSENGER' ? 'active' : ''}`}
                   onClick={() => setRole('PASSENGER')}
                 >
-                  👤 Passenger
+                  <UserIcon size={14} />
+                  <span>Passenger</span>
                 </button>
                 <button
                   type="button"
                   className={`btn-role ${role === 'DRIVER' ? 'active' : ''}`}
                   onClick={() => setRole('DRIVER')}
                 >
-                  🚗 Driver
+                  <CarIcon size={14} />
+                  <span>Driver</span>
                 </button>
               </div>
             </div>
@@ -140,7 +147,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
           {tab === 'register' && (
             <div className="form-group">
-              <label>Full Name</label>
+              <label>Full name</label>
               <input
                 type="text"
                 className="form-control"
@@ -153,7 +160,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           )}
 
           <div className="form-group">
-            <label>Email Address</label>
+            <label>Email address</label>
             <input
               type="email"
               className="form-control"
@@ -178,7 +185,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
           {tab === 'register' && (
             <div className="form-group">
-              <label>Phone Number (Optional)</label>
+              <label>Phone number (optional)</label>
               <input
                 type="tel"
                 className="form-control"
@@ -190,15 +197,15 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           )}
 
           {tab === 'register' && role === 'DRIVER' && (
-            <div className="driver-register-extra">
-              <div className="divider-label">Vehicle & License Information</div>
+            <div className="driver-register-extra" style={{ borderTop: '1px solid var(--border-subtle)', paddingTop: '0.75rem', marginTop: '0.75rem' }}>
+              <span className="section-label">Vehicle & license details</span>
 
               <div className="form-group">
-                <label>Driving License Number</label>
+                <label>Driving license number</label>
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="DL-04-2026-1234567"
+                  placeholder="DL-04-2023-0012345"
                   value={licenseNumber}
                   onChange={(e) => setLicenseNumber(e.target.value)}
                   required
@@ -206,49 +213,48 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               </div>
 
               <div className="form-group">
-                <label>Vehicle Type</label>
+                <label>Vehicle tier</label>
                 <select
                   className="form-control"
                   value={vehicleType}
                   onChange={(e) => setVehicleType(e.target.value as VehicleType)}
                 >
-                  <option value="STANDARD">Standard Sedan / Hatchback</option>
-                  <option value="PREMIUM">Premium Luxury Sedan</option>
-                  <option value="XL">Uber XL (SUV / 6 Seater)</option>
+                  <option value="STANDARD">Standard</option>
+                  <option value="PREMIUM">Premium</option>
+                  <option value="XL">Uber XL</option>
                 </select>
               </div>
 
-              <div className="form-row-2">
-                <div className="form-group">
-                  <label>Vehicle Model</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="Honda City"
-                    value={vehicleModel}
-                    onChange={(e) => setVehicleModel(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Plate Number</label>
-                  <input
-                    type="text"
-                    className="form-control"
-                    placeholder="DL-01-AB-1234"
-                    value={vehiclePlate}
-                    onChange={(e) => setVehiclePlate(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-
               <div className="form-group">
-                <label>Vehicle Color (Optional)</label>
+                <label>Vehicle model</label>
                 <input
                   type="text"
                   className="form-control"
-                  placeholder="Pearl White"
+                  placeholder="Hyundai Aura"
+                  value={vehicleModel}
+                  onChange={(e) => setVehicleModel(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label>License plate number</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="DL-01-AB-1234"
+                  value={vehiclePlate}
+                  onChange={(e) => setVehiclePlate(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label>Vehicle color</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Silver Metallic"
                   value={vehicleColor}
                   onChange={(e) => setVehicleColor(e.target.value)}
                 />
@@ -256,36 +262,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             </div>
           )}
 
-          <div className="modal-footer mt-4">
-            <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={isLoading}>
-              {isLoading
-                ? 'Processing...'
-                : tab === 'login'
-                ? 'Sign In to Account'
-                : 'Create Account & Continue'}
-            </button>
-          </div>
+          <button
+            type="submit"
+            className="btn btn-primary btn-block"
+            disabled={isLoading}
+            style={{ marginTop: '0.5rem' }}
+          >
+            {isLoading ? 'Processing…' : tab === 'login' ? 'Sign in' : 'Create account'}
+          </button>
         </form>
 
-        <div className="quick-demo-footer">
-          <span className="text-xs text-muted">Or log in instantly using preset accounts:</span>
-          <div className="demo-preset-row">
-            <button
-              type="button"
-              className="btn btn-xs btn-outline"
-              onClick={() => handleQuickDemo('PASSENGER')}
-            >
-              👤 Alice (Passenger)
-            </button>
-            <button
-              type="button"
-              className="btn btn-xs btn-outline"
-              onClick={() => handleQuickDemo('DRIVER')}
-            >
-              🚗 Bob (Driver)
-            </button>
+        {tab === 'login' && (
+          <div className="demo-credentials-box">
+            <span className="text-xs text-muted">Quick test accounts:</span>
+            <div className="demo-credentials-buttons">
+              <button
+                type="button"
+                className="btn btn-xs btn-outline"
+                onClick={() => handlePresetFill('PASSENGER')}
+              >
+                Alice (Passenger)
+              </button>
+              <button
+                type="button"
+                className="btn btn-xs btn-outline"
+                onClick={() => handlePresetFill('DRIVER')}
+              >
+                Rajesh (Driver)
+              </button>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );

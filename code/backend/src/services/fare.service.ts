@@ -213,7 +213,7 @@ export class FareService {
       );
     }
 
-    const vehicleType = driver?.vehicleType ?? ride.driver?.vehicleType ?? VehicleType.STANDARD;
+    const vehicleType = (ride as any).vehicleType ?? driver?.vehicleType ?? ride.driver?.vehicleType ?? VehicleType.STANDARD;
     const breakdown = this.calculateFareBreakdown(distanceKm, vehicleType);
 
     // Atomically: create Fare + set ride COMPLETED + persist final distanceKm

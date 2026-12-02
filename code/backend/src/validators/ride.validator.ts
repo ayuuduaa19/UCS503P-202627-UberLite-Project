@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VehicleType } from '@prisma/client';
 
 export const createRideSchema = z.object({
   pickupAddress: z
@@ -35,6 +36,7 @@ export const createRideSchema = z.object({
     .default(0.0),
   distanceKm: z.number().positive('Distance must be positive').optional(),
   durationMin: z.number().positive('Duration must be positive').optional(),
+  vehicleType: z.nativeEnum(VehicleType).optional().default(VehicleType.STANDARD),
 });
 
 export type CreateRideInput = z.infer<typeof createRideSchema>;

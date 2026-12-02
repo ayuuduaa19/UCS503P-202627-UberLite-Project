@@ -12,6 +12,7 @@
     "prisma:migrate": "prisma migrate deploy",
     "prisma:push": "prisma db push",
     "prisma:seed": "prisma db seed",
+    "postinstall": "prisma generate",
     "deploy:start": "prisma generate && prisma db push --skip-generate && node dist/index.js"
   },
   "dependencies": {

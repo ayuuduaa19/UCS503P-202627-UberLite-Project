@@ -200,44 +200,15 @@ export const requestRide = async (req: Request, res: Response, next: NextFunctio
     const passengerId = req.user!.id;
     const validatedData = createRideSchema.parse(req.body);
 
-    // Step 1: Persist the initial ride record via rideService with active ride coordination.
+    // Create the ride record with status REQUESTED
     const ride = await rideService.createRide(passengerId, validatedData);
-
-    // Step 2: Search for the best available driver via the matching module.
-    const pickupLat = typeof validatedData.pickupLat === 'number' ? validatedData.pickupLat : 0.0;
-    const pickupLng = typeof validatedData.pickupLng === 'number' ? validatedData.pickupLng : 0.0;
-
-    let nearestDriver: any = null;
-    try {
-      nearestDriver = await matchingService.findNearestDriver({ lat: pickupLat, lng: pickupLng });
-    } catch (err: any) {
-      nearestDriver = null;
-    }
-
-    if (!nearestDriver) {
-      // No driver available — return the ride in REQUESTED state.
-      return res.status(201).json({
-        success: true,
-        message: 'Ride requested successfully',
-        data: {
-          ride,
-          matched: false,
-        },
-      });
-    }
-
-    // Step 3: Match and record the driver using the full matching service
-    //         (runs inside a Prisma transaction with double-booking protection).
-    const matchResult = await matchingService.matchDriverForRide(ride.id, {}, passengerId);
 
     return res.status(201).json({
       success: true,
-      message: 'Ride requested and driver matched successfully',
+      message: 'Ride requested successfully',
       data: {
-        ride: matchResult.ride,
-        matched: true,
-        matchedAt: matchResult.ride.updatedAt,
-        matchedDriver: matchResult.matchedDriver,
+        ride,
+        matched: false,
       },
     });
   } catch (error) {
@@ -258,6 +229,24 @@ export const getRideDetails = async (req: Request, res: Response, next: NextFunc
       data: {
         ride,
       },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Task 43: Get real-time ride tracking telemetry using periodic driver location updates
+ */
+export const getRideTracking = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = idParamSchema.parse(req.params);
+    const passengerId = req.user!.id;
+    const trackingInfo = await rideService.getRideTracking(id, passengerId);
+
+    return res.status(200).json({
+      success: true,
+      data: trackingInfo,
     });
   } catch (error) {
     next(error);
@@ -312,7 +301,7 @@ export const assignRideDriver = async (req: Request, res: Response, next: NextFu
 export const getNearbyDrivers = async (req: Request, res: Response, next: NextFunction) => {
   try {
     const input = findNearbyDriversSchema.parse(req.body);
-    const drivers = await matchingService.findAvailableDrivers(
+    let drivers = await matchingService.findAvailableDrivers(
       { lat: input.pickupLat, lng: input.pickupLng },
       {
         maxRadiusKm: input.maxRadiusKm,
@@ -321,11 +310,55 @@ export const getNearbyDrivers = async (req: Request, res: Response, next: NextFu
       }
     );
 
+    // If none found within initial radius, expand up to 100km for wide-area & demo setups
+    if (drivers.length === 0 && (!input.maxRadiusKm || input.maxRadiusKm <= 15.0)) {
+      drivers = await matchingService.findAvailableDrivers(
+        { lat: input.pickupLat, lng: input.pickupLng },
+        {
+          maxRadiusKm: 100.0,
+          vehicleType: input.vehicleType,
+          limit: input.limit,
+        }
+      );
+    }
+
+    // Privacy-preserving coordinate snapping (~500m grid cell) for pre-match passenger radar
+    const snapToGrid = (val: number, step = 0.005) =>
+      parseFloat((Math.round(val / step) * step).toFixed(4));
+
+    const coarseDrivers = drivers.map((d: any) => ({
+      id: d.id,
+      driverId: d.driverId ?? d.id,
+      name: d.name,
+      vehicleType: d.vehicleType,
+      vehicleModel: d.vehicleModel,
+      vehiclePlate: d.vehiclePlate,
+      rating: d.rating,
+      distanceKm: d.distanceKm,
+      estimatedArrivalMin: d.estimatedArrivalMin,
+      currentLat: d.currentLat != null ? snapToGrid(d.currentLat) : null,
+      currentLng: d.currentLng != null ? snapToGrid(d.currentLng) : null,
+      isAvailable: d.isAvailable,
+    }));
+
+    const summary = {
+      radiusKm: input.maxRadiusKm || 5,
+      availableCount: drivers.length,
+      estimatedPickupWaitMin:
+        drivers.length > 0 ? Math.min(8, Math.max(2, Math.round(12 / drivers.length))) : 0,
+      coarsePositions: coarseDrivers.map((cd: any) => ({
+        approxLat: cd.currentLat,
+        approxLng: cd.currentLng,
+        vehicleType: cd.vehicleType,
+      })),
+    };
+
     return res.status(200).json({
       success: true,
       data: {
-        drivers,
-        count: drivers.length,
+        drivers: coarseDrivers,
+        count: coarseDrivers.length,
+        summary,
       },
     });
   } catch (error) {
@@ -370,6 +403,27 @@ export const estimateFare = async (req: Request, res: Response, next: NextFuncti
       message: 'Fare estimated successfully',
       data: {
         fareEstimate,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Cancel an active ride for the authenticated passenger
+ */
+export const cancelRide = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = idParamSchema.parse(req.params);
+    const userId = req.user!.id;
+    const cancelledRide = await rideService.cancelRide(id, userId);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Ride cancelled successfully',
+      data: {
+        ride: cancelledRide,
       },
     });
   } catch (error) {

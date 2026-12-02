@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import type { Ride, RideHistoryFilterParams, RideEventPayload } from '../../types';
+import { FilterIcon, RefreshIcon, StarIcon } from '../common/Icons';
 
 interface PassengerRideHistoryProps {
   onOpenFeedback: (rideId: string) => void;
@@ -17,7 +18,6 @@ export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Task #41 – filter state
   const [showFilters, setShowFilters] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [startDate, setStartDate] = useState('');
@@ -27,7 +27,6 @@ export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
   const [minFare, setMinFare] = useState('');
   const [maxFare, setMaxFare] = useState('');
 
-  // Task #42 – SSE ref
   const sseRef = useRef<EventSource | null>(null);
 
   const buildFilters = useCallback((): RideHistoryFilterParams => {
@@ -52,9 +51,8 @@ export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
     try {
       const filters = buildFilters();
       const res = await apiClient.getPassengerRideHistory(filters);
-      // Backend returns { data: { rides, count } } or { data: <rides[]> }
-      const rides: Ride[] = (res.data as any)?.rides ?? (Array.isArray(res.data) ? res.data : []);
-      setRides(rides);
+      const ridesList: Ride[] = (res.data as any)?.rides ?? (Array.isArray(res.data) ? res.data : []);
+      setRides(ridesList);
     } catch (err: any) {
       if (err.statusCode === 401) {
         onOpenAuth();
@@ -69,15 +67,12 @@ export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
     if (isAuthenticated) {
       fetchHistory();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isAuthenticated]);
+  }, [isAuthenticated, fetchHistory]);
 
-  // Task #42 – Subscribe to real-time ride updates via SSE
   useEffect(() => {
     if (!isAuthenticated) return;
 
     const handleRideEvent = (_payload: RideEventPayload) => {
-      // Auto-refresh history when a ride status changes
       fetchHistory();
     };
 
@@ -110,7 +105,6 @@ export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
 
   const handleClearFilters = () => {
     clearFilters();
-    // Fetch with no filters after clearing
     setTimeout(() => fetchHistory(), 0);
   };
 
@@ -119,55 +113,54 @@ export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
       <div className="card history-card">
         <div className="card-header">
           <div>
-            <h2>Passenger Ride History</h2>
+            <h2>Ride history</h2>
             <p className="text-muted">Review past trips, fares, and feedback</p>
           </div>
         </div>
-        <div className="empty-state">
-          <span className="empty-icon">🔒</span>
-          <p>Sign in to view your ride history.</p>
+        <div className="empty-state text-center empty-pad">
+          <p className="text-muted">Sign in to view your ride history records.</p>
           <button className="btn btn-primary mt-3" onClick={onOpenAuth}>
-            Sign In
+            Sign in
           </button>
         </div>
       </div>
     );
   }
 
-  const totalRides = rides.length;
-  const totalSpend = rides.reduce((sum, r) => sum + (r.fare?.totalFare ?? 0), 0);
-  const completedRides = rides.filter((r) => r.status === 'COMPLETED');
-
   return (
     <div className="card history-card">
       <div className="card-header">
         <div>
-          <h2>Passenger Ride History</h2>
-          <p className="text-muted">Review past trips, fares, driver info, and your feedback</p>
+          <h2>Ride history</h2>
+          <p className="text-muted">Previous trips and verified payment records</p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>
           <button
             className={`btn btn-sm ${showFilters ? 'btn-primary' : 'btn-outline'}`}
             onClick={() => setShowFilters(!showFilters)}
           >
-            🔍 Filters
+            <FilterIcon size={14} />
+            <span>Filters</span>
           </button>
           <button className="btn btn-sm btn-outline" onClick={fetchHistory} disabled={isLoading}>
-            🔄 Refresh
+            <RefreshIcon size={14} />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
-      {/* Task #41 – Filter Bar */}
+      {errorMessage && <div className="alert alert-error">{errorMessage}</div>}
+
       {showFilters && (
         <div className="history-filter-bar">
           <div className="filter-row">
             <input
               type="text"
               className="filter-input"
-              placeholder="Search address, driver name, plate…"
+              placeholder="Search address, driver, plate…"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
+              style={{ flex: 1 }}
             />
           </div>
           <div className="filter-row">
@@ -175,7 +168,7 @@ export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
               From
               <input
                 type="date"
-                className="filter-input filter-date"
+                className="filter-input"
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
               />
@@ -184,236 +177,93 @@ export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
               To
               <input
                 type="date"
-                className="filter-input filter-date"
+                className="filter-input"
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
               />
             </label>
-          </div>
-          <div className="filter-row">
             <label className="filter-label">
               Min ₹
               <input
                 type="number"
-                className="filter-input filter-num"
+                className="filter-input tabular-nums"
                 placeholder="0"
                 value={minFare}
                 onChange={(e) => setMinFare(e.target.value)}
-                min="0"
+                style={{ width: '80px' }}
               />
             </label>
             <label className="filter-label">
               Max ₹
               <input
                 type="number"
-                className="filter-input filter-num"
+                className="filter-input tabular-nums"
                 placeholder="Any"
                 value={maxFare}
                 onChange={(e) => setMaxFare(e.target.value)}
-                min="0"
+                style={{ width: '80px' }}
               />
             </label>
-            <label className="filter-label">
-              Sort
-              <select
-                className="filter-select"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value as RideHistoryFilterParams['sortBy'])}
-              >
-                <option value="date">Date</option>
-                <option value="fare">Fare</option>
-                <option value="distance">Distance</option>
-              </select>
-            </label>
-            <label className="filter-label">
-              Order
-              <select
-                className="filter-select"
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value as RideHistoryFilterParams['sortOrder'])}
-              >
-                <option value="desc">Newest</option>
-                <option value="asc">Oldest</option>
-              </select>
-            </label>
-          </div>
-          <div className="filter-actions">
-            <button className="btn btn-xs btn-primary" onClick={handleApplyFilters}>
+            <button className="btn btn-sm btn-primary" onClick={handleApplyFilters}>
               Apply
             </button>
-            <button className="btn btn-xs btn-outline" onClick={handleClearFilters}>
+            <button className="btn btn-sm btn-outline" onClick={handleClearFilters}>
               Clear
             </button>
           </div>
         </div>
       )}
 
-      {errorMessage && <div className="alert alert-error">{errorMessage}</div>}
-
-      {/* Summary Strip */}
-      {!isLoading && rides.length > 0 && (
-        <div className="driver-earnings-overview">
-          <div className="earnings-metric">
-            <span className="text-xs text-muted">Total Rides</span>
-            <span className="earnings-val">{totalRides}</span>
-          </div>
-          <div className="earnings-metric">
-            <span className="text-xs text-muted">Completed</span>
-            <span className="earnings-val text-success">{completedRides.length}</span>
-          </div>
-          <div className="earnings-metric">
-            <span className="text-xs text-muted">Total Spent</span>
-            <span className="earnings-val">₹{totalSpend.toFixed(0)}</span>
-          </div>
-        </div>
-      )}
-
       {isLoading ? (
-        <div className="loading-state">
-          <span className="spinner"></span> Loading your trip history...
-        </div>
+        <div className="empty-pad text-center text-muted">Loading records…</div>
       ) : rides.length === 0 ? (
-        <div className="empty-state">
-          <span className="empty-icon">📜</span>
-          <p>No past rides recorded yet.</p>
-          <span className="text-muted text-xs">Book a ride to get started!</span>
+        <div className="empty-pad text-center text-muted">
+          No ride history records found.
         </div>
       ) : (
         <div className="history-list">
-          {rides.map((ride) => {
-            const fare = ride.fare;
-            const feedbacks = ride.feedbacks ?? [];
-            const myFeedback = feedbacks[0];
-            const driver = ride.driver;
-            const hasRated = myFeedback != null;
-
-            return (
-              <div key={ride.id} className="history-item-card history-item-passenger">
-                <div className="history-item-top">
-                  <span className={`status-pill status-${ride.status.toLowerCase()}`}>
-                    {ride.status}
+          {rides.map((ride) => (
+            <div key={ride.id} className="history-item">
+              <div className="history-item-header">
+                <div>
+                  <span className="text-xs text-muted tabular-nums">
+                    {ride.createdAt ? new Date(ride.createdAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : 'Recent'}
                   </span>
-                  <span className="history-date text-xs text-muted">
-                    {new Date(ride.createdAt).toLocaleDateString('en-IN', {
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric',
-                    })}{' '}
-                    at{' '}
-                    {new Date(ride.createdAt).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </span>
+                  <span className="text-xs text-muted" style={{ margin: '0 6px' }}>•</span>
+                  <span className="text-xs font-medium text-secondary">{ride.status}</span>
                 </div>
-
-                {/* Route */}
-                <div className="history-routes">
-                  <div className="history-route-row">
-                    <span className="route-pin">🟢</span>
-                    <span className="route-text">{ride.pickupAddress}</span>
-                  </div>
-                  <div className="history-route-row">
-                    <span className="route-pin">🔴</span>
-                    <span className="route-text">{ride.dropoffAddress}</span>
-                  </div>
-                </div>
-
-                {/* Trip Metrics */}
-                {(ride.distanceKm != null || ride.durationMin != null) && (
-                  <div className="history-metrics-strip">
-                    {ride.distanceKm != null && (
-                      <span className="metric-chip">📏 {ride.distanceKm.toFixed(1)} km</span>
-                    )}
-                    {ride.durationMin != null && (
-                      <span className="metric-chip">
-                        ⏱ ~{Math.round(ride.durationMin)} min
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                <div className="history-item-bottom">
-                  {/* Fare Info */}
-                  <div className="history-fare-block">
-                    <div className="history-fare-info">
-                      <span className="text-xs text-muted">Total Fare:</span>
-                      <span className="fare-tag font-semibold">
-                        ₹{fare?.totalFare != null
-                          ? fare.totalFare.toFixed(0)
-                          : ride.distanceKm != null
-                          ? Math.round(30 + ride.distanceKm * 12)
-                          : '—'}
-                      </span>
-                    </div>
-                    {fare && (
-                      <div className="fare-breakdown-strip">
-                        <span className="fare-chip-sm">Base ₹{fare.baseFare?.toFixed(0)}</span>
-                        <span className="fare-chip-sm">
-                          + Dist ₹{fare.distanceFare?.toFixed(0)}
-                        </span>
-                        {fare.surgeMultiplier > 1 && (
-                          <span className="fare-chip-sm surge-chip">
-                            × {fare.surgeMultiplier.toFixed(1)} surge
-                          </span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Driver Info */}
-                  {driver && (
-                    <div className="history-driver-info">
-                      <span className="text-xs text-muted">Driver:</span>
-                      <span className="font-semibold text-xs">
-                        {driver.user?.name ?? 'Driver'}
-                      </span>
-                      <span className="text-xs text-muted">
-                        {driver.vehicleModel} • {driver.vehiclePlate}
-                      </span>
-                      <span className="rating-pill text-xs">★ {driver.rating.toFixed(1)}</span>
-                    </div>
-                  )}
-
-                  {/* Feedback / Rating */}
-                  {ride.status === 'COMPLETED' && (
-                    <div className="history-feedback-row">
-                      {hasRated ? (
-                        <div className="feedback-given-badge">
-                          <span className="review-stars-sm">
-                            {[1, 2, 3, 4, 5].map((s) => (
-                              <span
-                                key={s}
-                                style={{
-                                  color: s <= myFeedback.rating ? '#f59e0b' : '#4b5563',
-                                }}
-                              >
-                                ★
-                              </span>
-                            ))}
-                          </span>
-                          <button
-                            className="btn btn-xs btn-outline"
-                            onClick={() => onOpenFeedback(ride.id)}
-                          >
-                            Edit Review
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          id={`rate-driver-btn-${ride.id}`}
-                          className="btn btn-xs btn-primary"
-                          onClick={() => onOpenFeedback(ride.id)}
-                        >
-                          ⭐ Rate Driver
-                        </button>
-                      )}
-                    </div>
-                  )}
+                <div className="history-fare tabular-nums">
+                  ₹{ride.fare?.totalFare ? Math.round(ride.fare.totalFare) : '—'}
                 </div>
               </div>
-            );
-          })}
+
+              <div className="text-sm">
+                <div className="text-secondary" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span className="waypoint-ring" style={{ width: '6px', height: '6px' }}></span>
+                  <span>{ride.pickupAddress}</span>
+                </div>
+                <div className="text-secondary" style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '4px' }}>
+                  <span className="waypoint-square" style={{ width: '6px', height: '6px' }}></span>
+                  <span>{ride.dropoffAddress}</span>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.25rem' }}>
+                <span className="text-xs text-muted tabular-nums">
+                  {ride.distanceKm ? `${ride.distanceKm.toFixed(1)} km` : ''} {ride.driver ? `• ${ride.driver.user?.name || 'Driver'}` : ''}
+                </span>
+                {ride.status === 'COMPLETED' && (
+                  <button
+                    className="btn btn-xs btn-outline"
+                    onClick={() => onOpenFeedback(ride.id)}
+                  >
+                    <StarIcon size={12} />
+                    <span>Rate</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>
