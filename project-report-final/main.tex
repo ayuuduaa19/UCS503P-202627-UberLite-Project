@@ -243,7 +243,7 @@ The evaluation service supports six measurement categories. API instrumentation 
 Actual numerical performance depends on the test environment, database size, workload and external services. Matching evaluation uses recorded driver coordinates, which may differ from their coordinates at assignment time. It therefore does not independently establish historical matching accuracy. No production-scale latency or throughput claim is made without reproducible measurements.
 \clearpage
 \section{Application Interface Screenshots}
-The following six screenshots document the final UberLite v1.0 interface as captured by the project team. The deployed frontend is available at \url{https://uberlite-frontend.vercel.app/}. The captures illustrate visible workflows and interface states rather than independently verified performance measurements.
+The following seven screenshots document the final UberLite v1.0 interface as captured by the project team. The deployed frontend is available at \url{https://uberlite-frontend.vercel.app/}. The captures illustrate visible workflows and interface states rather than independently verified performance measurements.
 \subsection{Authentication and Passenger Booking}
 The sign-in screen provides credential-based access, account creation and quick test-account shortcuts.
 \begin{figure}[H]\centering\includegraphics[width=\textwidth,height=.48\textheight,keepaspectratio]{screenshots/signin.png}\caption{Final authentication interface with passenger and driver test-account shortcuts.}\label{fig:final-signin}\end{figure}
@@ -258,8 +258,10 @@ The interface displays Standard, Premium and Uber XL options. The illustrated St
 \subsection{Ride History and Pricing Transparency}
 The history view displays trip dates, locations, distances, driver names and fares, with filtering, payment settlement status badges, payment actions and rating controls (the screen capture below was taken prior to adding the payment status controls).
 \begin{figure}[H]\centering\includegraphics[width=\textwidth,height=.29\textheight,keepaspectratio]{screenshots/ride_history.png}\caption{Passenger ride history with completed trips and rating controls.}\label{fig:final-ride_history}\end{figure}
+The updated payment modal displays the pickup and destination, base fare, distance fare and total payable amount. In the illustrated trip from Connaught Place to DLF Cyber City, the total payable is Rs.~314. The passenger can initiate checkout using the payment button.
+\begin{figure}[H]\centering\includegraphics[width=.7\textwidth,height=.34\textheight,keepaspectratio]{screenshots/payment_modal.png}\caption{Post-trip payment modal showing the fare breakdown and direct payment action.}\label{fig:final-payment_modal}\end{figure}
 The pricing view exposes the base fare and per-kilometre rate for each vehicle tier.
-\begin{figure}[H]\centering\includegraphics[width=\textwidth,height=.29\textheight,keepaspectratio]{screenshots/fare_rates.png}\caption{Fare-rate schedule for Standard, Premium and Uber XL.}\label{fig:final-fare_rates}\end{figure}
+\begin{figure}[H]\centering\includegraphics[width=\textwidth,height=.26\textheight,keepaspectratio]{screenshots/fare_rates.png}\caption{Fare-rate schedule for Standard, Premium and Uber XL.}\label{fig:final-fare_rates}\end{figure}
 \clearpage
 \subsection{Driver Status and Telemetry}
 The driver console displays availability, vehicle registration, model, rating, coordinates and broadcast updates. Manual location controls and the map marker support location simulation. The captured driver is online and waiting for dispatches.
