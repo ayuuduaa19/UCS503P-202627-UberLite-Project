@@ -145,6 +145,12 @@ async function main() {
     },
   });
 
+  // Ensure no seeded/existing fares remain in PENDING state
+  await prisma.fare.updateMany({
+    where: { paymentStatus: 'PENDING' },
+    data: { paymentStatus: 'COMPLETED' },
+  });
+
   console.log(`Seeded drivers: ${driverUser1.name}, ${driverUser2.name}, ${driverUser3.name}`);
   console.log('Database seed finished successfully. (Default password: password123)');
 }

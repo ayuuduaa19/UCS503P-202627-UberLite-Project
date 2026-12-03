@@ -349,15 +349,7 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.25rem' }}>
-              <button
-                type="button"
-                className="btn btn-outline"
-                onClick={onClose}
-                disabled={isProcessing}
-              >
-                Pay later
-              </button>
+            <div style={{ display: 'flex', marginTop: '0.25rem' }}>
               <button
                 type="button"
                 className="btn btn-primary btn-block"
