@@ -3,6 +3,7 @@ import { RideBookingCard } from './RideBookingCard';
 import { ActiveRideCard } from './ActiveRideCard';
 import { PassengerRideHistory } from './PassengerRideHistory';
 import { FeedbackModal } from './FeedbackModal';
+import { PaymentModal } from './PaymentModal';
 import { PassengerDashboardStats } from './PassengerDashboardStats';
 import { useRouter } from '../../context/RouterContext';
 import { useAuth } from '../../context/AuthContext';
@@ -21,7 +22,9 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
   const { activeTab, setActiveTab } = useRouter();
   const { isAuthenticated } = useAuth();
   const [activeRide, setActiveRide] = useState<Ride | null>(null);
+  const [paymentRideId, setPaymentRideId] = useState<string | null>(null);
   const [feedbackRideId, setFeedbackRideId] = useState<string | null>(null);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState<number>(0);
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -66,7 +69,11 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
           stopPolling();
           setActiveRide(null);
           if (updated.status === 'COMPLETED') {
-            setFeedbackRideId(updated.id);
+            if (updated.fare && updated.fare.paymentStatus !== 'COMPLETED') {
+              setPaymentRideId(updated.id);
+            } else {
+              setFeedbackRideId(updated.id);
+            }
           } else if (updated.status === 'CANCELLED') {
             setActiveTab('book');
             setSuccessBanner('Ride was cancelled.');
@@ -128,7 +135,11 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
     if (!ACTIVE_STATUSES.has(updated.status)) {
       stopPolling();
       if (updated.status === 'COMPLETED') {
-        setFeedbackRideId(updated.id);
+        if (updated.fare && updated.fare.paymentStatus !== 'COMPLETED') {
+          setPaymentRideId(updated.id);
+        } else {
+          setFeedbackRideId(updated.id);
+        }
       }
       setActiveRide(null);
       setActiveTab('book');
@@ -147,6 +158,12 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
     setFeedbackRideId(null);
     setActiveRide(null);
     setSuccessBanner('Thank you for rating your trip. Feedback recorded.');
+    setTimeout(() => setSuccessBanner(null), 5000);
+  };
+
+  const handlePaymentSuccess = () => {
+    setHistoryRefreshKey((prev) => prev + 1);
+    setSuccessBanner('Payment verified via Razorpay!');
     setTimeout(() => setSuccessBanner(null), 5000);
   };
 
@@ -208,7 +225,9 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
       {activeTab === 'history' && (
         <PassengerRideHistory
           onOpenFeedback={(id) => setFeedbackRideId(id)}
+          onOpenPayment={(id) => setPaymentRideId(id)}
           onOpenAuth={onOpenAuth}
+          refreshKey={historyRefreshKey}
         />
       )}
 
@@ -238,6 +257,17 @@ export const PassengerArea: React.FC<PassengerAreaProps> = ({ onOpenAuth }) => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Post-Ride Razorpay Payment Modal */}
+      {paymentRideId && (
+        <PaymentModal
+          rideId={paymentRideId}
+          isOpen={true}
+          onClose={() => setPaymentRideId(null)}
+          onPaymentSuccess={handlePaymentSuccess}
+          onProceedToFeedback={(id) => setFeedbackRideId(id)}
+        />
       )}
 
       {/* Post-Ride Feedback Modal */}

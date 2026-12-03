@@ -6,12 +6,16 @@ import { FilterIcon, RefreshIcon, StarIcon } from '../common/Icons';
 
 interface PassengerRideHistoryProps {
   onOpenFeedback: (rideId: string) => void;
+  onOpenPayment?: (rideId: string) => void;
   onOpenAuth: () => void;
+  refreshKey?: number;
 }
 
 export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
   onOpenFeedback,
+  onOpenPayment,
   onOpenAuth,
+  refreshKey,
 }) => {
   const { isAuthenticated } = useAuth();
   const [rides, setRides] = useState<Ride[]>([]);
@@ -67,7 +71,7 @@ export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
     if (isAuthenticated) {
       fetchHistory();
     }
-  }, [isAuthenticated, fetchHistory]);
+  }, [isAuthenticated, fetchHistory, refreshKey]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -248,19 +252,54 @@ export const PassengerRideHistory: React.FC<PassengerRideHistoryProps> = ({
                 </div>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.25rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.25rem', gap: '0.5rem', flexWrap: 'wrap' }}>
                 <span className="text-xs text-muted tabular-nums">
                   {ride.distanceKm ? `${ride.distanceKm.toFixed(1)} km` : ''} {ride.driver ? `• ${ride.driver.user?.name || 'Driver'}` : ''}
+                  {ride.fare && (
+                    <>
+                      {' • '}
+                      <span
+                        className="font-medium"
+                        style={{
+                          color:
+                            ride.fare.paymentStatus === 'COMPLETED'
+                              ? 'var(--semantic-green, #16a34a)'
+                              : ride.fare.paymentStatus === 'FAILED'
+                                ? 'var(--semantic-red, #dc2626)'
+                                : 'var(--semantic-amber, #d97706)',
+                        }}
+                      >
+                        {ride.fare.paymentStatus === 'COMPLETED'
+                          ? `Paid${ride.fare.paymentMethod ? ` (${ride.fare.paymentMethod.replace('RAZORPAY_', 'Razorpay ').replace('SANDBOX_', 'Test ')})` : ''}`
+                          : ride.fare.paymentStatus === 'FAILED'
+                            ? 'Payment Failed'
+                            : 'Payment Pending'}
+                      </span>
+                    </>
+                  )}
                 </span>
-                {ride.status === 'COMPLETED' && (
-                  <button
-                    className="btn btn-xs btn-outline"
-                    onClick={() => onOpenFeedback(ride.id)}
-                  >
-                    <StarIcon size={12} />
-                    <span>Rate</span>
-                  </button>
-                )}
+                <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  {ride.status === 'COMPLETED' &&
+                    ride.fare &&
+                    ride.fare.paymentStatus !== 'COMPLETED' &&
+                    onOpenPayment && (
+                      <button
+                        className="btn btn-xs btn-primary"
+                        onClick={() => onOpenPayment(ride.id)}
+                      >
+                        Pay ₹{Math.round(ride.fare.totalFare)}
+                      </button>
+                    )}
+                  {ride.status === 'COMPLETED' && (
+                    <button
+                      className="btn btn-xs btn-outline"
+                      onClick={() => onOpenFeedback(ride.id)}
+                    >
+                      <StarIcon size={12} />
+                      <span>Rate</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))}

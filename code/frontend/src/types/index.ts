@@ -57,6 +57,24 @@ export interface Fare {
   currency: string;
   paymentStatus: PaymentStatus;
   paymentMethod?: string | null;
+  razorpayOrderId?: string | null;
+  razorpayPaymentId?: string | null;
+}
+
+export interface PaymentOrderResponse {
+  mode?: 'RAZORPAY' | 'SANDBOX';
+  orderId: string;
+  amount: number;
+  currency: string;
+  keyId: string;
+  sandboxToken?: string;
+  rideId: string;
+  fare: Fare;
+  prefill: {
+    name: string;
+    email: string;
+    contact: string;
+  };
 }
 
 export interface Feedback {

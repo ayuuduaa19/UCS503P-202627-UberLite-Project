@@ -244,6 +244,24 @@ export const DriverRideHistory: React.FC<DriverRideHistoryProps> = ({ onOpenAuth
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.25rem' }}>
                 <span className="text-xs text-muted tabular-nums">
                   {ride.distanceKm ? `${ride.distanceKm.toFixed(1)} km` : ''} {ride.passenger ? `• Passenger: ${ride.passenger.name}` : ''}
+                  {ride.fare && (
+                    <>
+                      {' • '}
+                      <span
+                        className="font-medium"
+                        style={{
+                          color:
+                            ride.fare.paymentStatus === 'COMPLETED'
+                              ? 'var(--semantic-green, #16a34a)'
+                              : ride.fare.paymentStatus === 'FAILED'
+                                ? 'var(--semantic-red, #dc2626)'
+                                : 'var(--semantic-amber, #d97706)',
+                        }}
+                      >
+                        {ride.fare.paymentStatus === 'COMPLETED' ? 'Paid' : ride.fare.paymentStatus === 'FAILED' ? 'Payment Failed' : 'Unpaid'}
+                      </span>
+                    </>
+                  )}
                 </span>
               </div>
             </div>
