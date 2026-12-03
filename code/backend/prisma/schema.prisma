@@ -119,10 +119,12 @@ model Fare {
   timeFare        Float
   surgeMultiplier Float         @default(1.0)
   totalFare       Float
-  currency        String        @default("INR")
-  paymentStatus   PaymentStatus @default(PENDING)
-  paymentMethod   String?
-  createdAt       DateTime      @default(now())
+  currency          String        @default("INR")
+  paymentStatus     PaymentStatus @default(PENDING)
+  paymentMethod     String?
+  razorpayOrderId   String?
+  razorpayPaymentId String?
+  createdAt         DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
 
   @@map("fares")

@@ -10,4 +10,6 @@ export const config = {
   isDevelopment: (process.env.NODE_ENV || 'development') === 'development',
   jwtSecret: process.env.JWT_SECRET || 'uberlite-default-jwt-secret-key-development',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
+  razorpayKeyId: process.env.RAZORPAY_KEY_ID || '',
+  razorpayKeySecret: process.env.RAZORPAY_KEY_SECRET || '',
 };

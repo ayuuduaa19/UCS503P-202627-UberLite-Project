@@ -62,3 +62,20 @@ export const completeRideFareSchema = z.object({
 });
 
 export type CompleteRideFareInput = z.infer<typeof completeRideFareSchema>;
+
+export const verifyRazorpayPaymentSchema = z.object({
+  razorpay_order_id: z.string().trim().min(1, 'Razorpay order ID is required'),
+  razorpay_payment_id: z.string().trim().min(1, 'Razorpay payment ID is required'),
+  razorpay_signature: z.string().trim().min(1, 'Razorpay signature is required'),
+  paymentMethod: z.enum(['UPI', 'CARD', 'NETBANKING', 'WALLET']).optional(),
+});
+
+export type VerifyRazorpayPaymentInput = z.infer<typeof verifyRazorpayPaymentSchema>;
+
+export const recordPaymentFailureSchema = z.object({
+  razorpay_order_id: z.string().trim().optional(),
+  razorpay_payment_id: z.string().trim().optional(),
+  reason: z.string().trim().max(300).optional(),
+});
+
+export type RecordPaymentFailureInput = z.infer<typeof recordPaymentFailureSchema>;

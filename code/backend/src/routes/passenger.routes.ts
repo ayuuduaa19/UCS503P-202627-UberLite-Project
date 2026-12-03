@@ -18,6 +18,9 @@ import {
   submitRideFeedback,
   getRideFeedback,
   cancelRide,
+  createPaymentOrder,
+  verifyRazorpayPayment,
+  recordPaymentFailure,
 } from '../controllers/passenger.controller';
 
 const router = Router();
@@ -53,6 +56,11 @@ router.post('/drivers/nearby', getNearbyDrivers);
 router.get('/rides/:id/fare/estimate', estimateRideFare);
 router.post('/fare/estimate', estimateFare);
 router.post('/rides/fare/estimate', estimateFare);
+
+// Razorpay payment gateway endpoints
+router.post('/rides/:id/payment/order', createPaymentOrder);
+router.post('/rides/:id/payment/verify', verifyRazorpayPayment);
+router.post('/rides/:id/payment/failure', recordPaymentFailure);
 
 export default router;
 

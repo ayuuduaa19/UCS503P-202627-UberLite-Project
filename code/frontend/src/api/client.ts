@@ -7,6 +7,7 @@ import type {
   VehicleType,
   RideHistoryFilterParams,
   RideEventPayload,
+  PaymentOrderResponse,
 } from '../types';
 
 const rawApiBaseUrl =
@@ -250,6 +251,36 @@ class ApiClient {
     comment?: string,
   ): Promise<ApiResponse<any>> {
     return this.post<any>(`/api/passenger/rides/${rideId}/feedback`, { rating, comment });
+  }
+
+  public async createPaymentOrder(rideId: string): Promise<ApiResponse<PaymentOrderResponse>> {
+    return this.post<PaymentOrderResponse>(`/api/passenger/rides/${rideId}/payment/order`);
+  }
+
+  public async verifyRazorpayPayment(
+    rideId: string,
+    payload: {
+      razorpay_order_id: string;
+      razorpay_payment_id: string;
+      razorpay_signature: string;
+      paymentMethod?: 'UPI' | 'CARD' | 'NETBANKING' | 'WALLET';
+    },
+  ): Promise<ApiResponse<{ fare: any; alreadyPaid: boolean }>> {
+    return this.post<{ fare: any; alreadyPaid: boolean }>(
+      `/api/passenger/rides/${rideId}/payment/verify`,
+      payload,
+    );
+  }
+
+  public async recordPaymentFailure(
+    rideId: string,
+    payload: {
+      razorpay_order_id?: string;
+      razorpay_payment_id?: string;
+      reason?: string;
+    },
+  ): Promise<ApiResponse<{ fare: any }>> {
+    return this.post<{ fare: any }>(`/api/passenger/rides/${rideId}/payment/failure`, payload);
   }
 
   // ─── Driver API Endpoints ──────────────────────────────────────────────────

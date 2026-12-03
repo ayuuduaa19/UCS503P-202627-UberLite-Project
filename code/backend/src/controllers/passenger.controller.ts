@@ -4,13 +4,18 @@ import { AppError } from '../middleware/errorHandler';
 import { rideService } from '../services/ride.service';
 import { matchingService } from '../services/matching.service';
 import { fareService } from '../services/fare.service';
+import { paymentService } from '../services/payment.service';
 import { createRideSchema } from '../validators/ride.validator';
 import {
   matchingOptionsSchema,
   findNearbyDriversSchema,
   assignDriverSchema,
 } from '../validators/matching.validator';
-import { estimateFareFromLocationsSchema } from '../validators/fare.validator';
+import {
+  estimateFareFromLocationsSchema,
+  verifyRazorpayPaymentSchema,
+  recordPaymentFailureSchema,
+} from '../validators/fare.validator';
 
 import { feedbackService } from '../services/feedback.service';
 import { realtimeService } from '../services/realtime.service';
@@ -425,6 +430,65 @@ export const cancelRide = async (req: Request, res: Response, next: NextFunction
       data: {
         ride: cancelledRide,
       },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Create a Razorpay payment order for a completed ride fare
+ */
+export const createPaymentOrder = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = idParamSchema.parse(req.params);
+    const userId = req.user!.id;
+    const order = await paymentService.createOrder(id, userId);
+
+    return res.status(201).json({
+      success: true,
+      message: 'Razorpay payment order created',
+      data: order,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Verify Razorpay checkout signature and finalize fare payment status
+ */
+export const verifyRazorpayPayment = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = idParamSchema.parse(req.params);
+    const userId = req.user!.id;
+    const input = verifyRazorpayPaymentSchema.parse(req.body);
+    const result = await paymentService.verifyPayment(id, userId, input);
+
+    return res.status(200).json({
+      success: true,
+      message: result.alreadyPaid ? 'Payment already recorded' : 'Payment verified successfully',
+      data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Record a failed Razorpay checkout payment attempt
+ */
+export const recordPaymentFailure = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = idParamSchema.parse(req.params);
+    const userId = req.user!.id;
+    const input = recordPaymentFailureSchema.parse(req.body || {});
+    const fare = await paymentService.recordFailure(id, userId, input);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Payment failure recorded',
+      data: { fare },
     });
   } catch (error) {
     next(error);
