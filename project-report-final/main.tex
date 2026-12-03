@@ -129,7 +129,7 @@ A ride-booking system must identify suitable available drivers, prevent conflict
 \item Enable location-based booking, vehicle selection, nearby-driver discovery and automated matching.
 \item Maintain ride-state consistency and reduce conflicting assignments under concurrent requests.
 \item Synchronize ride updates and visualize locations, routes and estimated travel information.
-\item Calculate transparent fares, preserve ride histories and collect post-ride feedback.
+\item Calculate transparent fares, process signature-verified post-ride payments, preserve ride histories and collect post-ride feedback.
 \item Provide automated verification, measurable evaluation criteria and reproducible deployment configurations.
 \end{itemize}
 \chapter{Methodology and Design}
@@ -140,7 +140,7 @@ The application follows a layered client--server architecture. React components 
 \node[block=inkblue] (p) at (-2.2,0) {Passenger dashboard};
 \node[block=inkblue] (d) at (2.2,0) {Driver dashboard};
 \node[block=purpleaccent] (api) at (0,-2.0) {Express REST API\\JWT, roles, Zod};
-\node[block=tealgreen] (svc) at (0,-4) {Application services\\Ride, matching, fare};
+\node[block=tealgreen] (svc) at (0,-4) {Application services\\Ride, matching, fare, payment};
 \node[block=amberaccent] (db) at (0,-6) {Prisma ORM\\PostgreSQL};
 \node[block=purpleaccent] (sse) at (4.3,-4) {SSE event service};
 \node[block=tealgreen] (map) at (-4.3,-4) {MapLibre and OSRM routing};
@@ -151,7 +151,7 @@ The application follows a layered client--server architecture. React components 
 \draw[link] (p.west) -- ++(-.45,0) -| (map.north);
 \end{tikzpicture}}
 \subsection{Technical Stack}
-\begin{table}[H]\centering\begin{tabularx}{\textwidth}{lX}\toprule Layer & Technology and purpose\\\midrule Frontend & React, TypeScript and Vite; component-based UI \cite{reactdocs}\\Backend & Node.js, Express and TypeScript; REST services \cite{expressdocs}\\Persistence & PostgreSQL and Prisma ORM \cite{postgresdocs,prismadocs}\\Security & JWT, bcryptjs, role middleware and Zod validation \cite{jwtdocs,zoddocs}\\Geospatial & MapLibre GL, OSRM-compatible routing and Haversine distance\\Communication & HTTP REST and Server-Sent Events\\Testing & Node test runner and tsx; frontend TypeScript tests\\Deployment & Docker Compose, Nginx and cloud configuration\\\bottomrule\end{tabularx}\caption{Final implementation technology stack}\end{table}
+\begin{table}[H]\centering\begin{tabularx}{\textwidth}{lX}\toprule Layer & Technology and purpose\\\midrule Frontend & React, TypeScript and Vite; component-based UI \cite{reactdocs}\\Backend & Node.js, Express and TypeScript; REST services \cite{expressdocs}\\Persistence & PostgreSQL and Prisma ORM \cite{postgresdocs,prismadocs}\\Security & JWT, bcryptjs, role middleware and Zod validation \cite{jwtdocs,zoddocs}\\Geospatial & MapLibre GL, OSRM-compatible routing and Haversine distance\\Payments & Razorpay Orders API with HMAC-SHA256 verification and Test Sandbox checkout \cite{razorpaydocs}\\Communication & HTTP REST and Server-Sent Events\\Testing & Node test runner and tsx; frontend TypeScript tests\\Deployment & Docker Compose, Nginx and cloud configuration\\\bottomrule\end{tabularx}\caption{Final implementation technology stack}\end{table}
 \section{Implementation Details}
 \subsection{Module 1: Core Functionality}
 \subsubsection{Authentication and authorization}
@@ -179,10 +179,20 @@ A driver-specific in-process lock coordinates assignment attempts. Within a data
 \draw[link](lock.south)--(check.north);
 \draw[link]([xshift=-.8cm]check.south)--++(0,-.35)-|(yes.north);\draw[link]([xshift=.8cm]check.south)--++(0,-.35)-|(no.north);
 \end{tikzpicture}}
-\subsubsection{Fare calculation}
-Fare rules are fixed by vehicle category. The current time component is zero and the surge multiplier is one. Finalization stores the fare with payment status PENDING; this is not an integrated payment gateway.
+\subsubsection{Fare calculation and payment processing}
+Fare rules are fixed by vehicle category. The current time component is zero and the surge multiplier is one. Ride completion creates the authoritative \texttt{Fare} record in INR with an initial payment status of \texttt{PENDING}.
 \pinkformula{F=(B+d\times r+T)\times S}
 \begin{table}[H]\centering\begin{tabular}{lrrr}\toprule Vehicle & Base (INR)& Per km (INR)& 5 km example (INR)\\\midrule Standard&30&12&90\\Premium&60&20&160\\XL&50&16&130\\\bottomrule\end{tabular}\caption{Implemented fare rules and illustrative calculated examples}\end{table}
+Post-ride payment settlement is handled by \texttt{PaymentService} and the frontend \texttt{PaymentModal}. Calling \texttt{POST /api/passenger/rides/:id/payment/order} validates passenger ownership, completed ride status and unpaid state, creates an order in paise via the Razorpay Orders API \cite{razorpaydocs} (or an automatic HMAC-signed Test Sandbox order when merchant API credentials are absent), and persists \texttt{razorpayOrderId} on the \texttt{Fare} record. After checkout completion, \texttt{POST /api/passenger/rides/:id/payment/verify} compares the server-stored order identifier and verifies the signature using timing-safe HMAC-SHA256 validation before recording \texttt{razorpayPaymentId}, the resolved \texttt{paymentMethod} (such as UPI, card, netbanking or wallet) and \texttt{paymentStatus = COMPLETED}. Declined or cancelled checkouts can be recorded via \texttt{POST /api/passenger/rides/:id/payment/failure} (\texttt{FAILED}) for retry from the modal or ride history.
+\diagram{Post-ride payment order creation and signature verification workflow}{\begin{tikzpicture}[node distance=.65cm and .75cm]
+\node[block=inkblue] (done) {Trip completed\\Fare = PENDING};
+\node[block=purpleaccent,right=of done] (ord) {Create payment order\\Persist razorpayOrderId};
+\node[block=tealgreen,right=of ord] (chk) {Checkout UI\\Razorpay / Sandbox};
+\node[block=amberaccent,below=of chk] (ver) {Timing-safe HMAC-SHA256 verification};
+\node[block=tealgreen,left=of ver] (paid) {Status = COMPLETED\\Save paymentId};
+\node[block=red!70!black,left=of paid] (fail) {Status = FAILED\\Allow retry};
+\draw[link](done)--(ord);\draw[link](ord)--(chk);\draw[link](chk)--(ver);\draw[link](ver)--(paid);\draw[link](chk.south west)--++(0,-.35)-|(fail.north);\draw[link](ver.south)--++(0,-.35)-|node[pos=.25,below,font=\scriptsize]{Invalid signature}(fail.south);
+\end{tikzpicture}}
 \subsection{Module 2: Secondary Features}
 \subsubsection{Real-time synchronization}
 The final system uses Server-Sent Events rather than the WebSocket design proposed in the prototype. REST requests remain responsible for state changes. The event service emits ride updates to relevant passenger and driver connections, maintains a 15-second heartbeat and removes closed connections. SSE is appropriate because status notifications primarily travel from the server to the browser.
@@ -202,14 +212,14 @@ The final system uses Server-Sent Events rather than the WebSocket design propos
 \subsubsection{Map visualization and routing}
 MapLibre GL renders interactive maps, pickup and destination pins and vehicle markers. The routing utility requests road geometry, distance and duration from OSRM-compatible endpoints, caches recent routes for five minutes and supports an approximate straight-line fallback when routing fails. Marker interpolation provides smoother movement between location samples. Approximate fallback routes should not be interpreted as verified road navigation.
 \subsubsection{History and feedback}
-Passenger and driver dashboards display active trips and previous rides. History retrieval and filtering support access to relevant records. Feedback stores a numeric rating and optional comment associated with a ride and its author. This separates historical feedback from the ride and user records.
+Passenger and driver dashboards display active trips and previous rides alongside payment settlement badges (\texttt{PENDING}, \texttt{COMPLETED} or \texttt{FAILED}) and recorded payment methods; passengers can also settle unpaid completed fares directly from ride history. History retrieval and filtering support access to relevant records. Feedback stores a numeric rating and optional comment associated with a ride and its author. This separates historical feedback from the ride and user records.
 \subsubsection{Relational database design}
-Five principal entities represent users, driver profiles, rides, fares and feedback. Foreign keys associate rides with passengers and optionally drivers. A unique ride identifier in the Fare table enforces at most one fare record per ride. Indexes support availability, geographic filtering, ride status and history retrieval.
+Five principal entities represent users, driver profiles, rides, fares and feedback. Foreign keys associate rides with passengers and optionally drivers. A unique ride identifier in the Fare table enforces at most one fare record per ride and stores \texttt{paymentStatus}, \texttt{paymentMethod}, \texttt{razorpayOrderId} and \texttt{razorpayPaymentId}. Indexes support availability, geographic filtering, ride status and history retrieval.
 \diagram{Entity relationships in the Prisma data model}{\begin{tikzpicture}
 \node[block=inkblue] (u) at (-2.4,0) {User\\PK: id; role};
 \node[block=purpleaccent] (d) at (2.4,0) {Driver\\PK: id; FK: userId};
 \node[block=tealgreen] (r) at (0,-2.5) {Ride\\PK: id; passengerId; driverId};
-\node[block=amberaccent] (f) at (-2.4,-5) {Fare\\PK: id; unique rideId};
+\node[block=amberaccent] (f) at (-2.4,-5) {Fare\\PK: id; unique rideId; paymentStatus};
 \node[block=purpleaccent] (b) at (2.4,-5) {Feedback\\PK: id; rideId; userId};
 \draw[gray,thick] (u.east)--node[above,font=\scriptsize]{1 : 0..1}(d.west);
 \draw[gray,thick] (u.south)--++(0,-.65)-|node[pos=.25,above,font=\scriptsize]{1 : N}([xshift=-.8cm]r.north);
@@ -222,8 +232,8 @@ Five principal entities represent users, driver profiles, rides, fares and feedb
 Docker Compose defines the PostgreSQL, backend and frontend services. Nginx serves the frontend and supports API proxying. The repository also contains Render and Vercel configurations. Environment variables separate deployment settings and secrets from application logic. The project frontend is hosted at \url{https://uberlite-frontend.vercel.app/}. The final interface captures supplied by the project team are presented in Chapter 3; the full live workflow was not independently verified for this report.
 \chapter{Results and Evaluation}
 \section{Testing Methodology}
-The repository includes backend and frontend automated test suites. Tests cover authentication, validation, matching, ride creation and transitions, fare computation, feedback, concurrent requests, history filtering, event synchronization, search efficiency, evaluation and scalability. Frontend tests cover routing, geocoding, telemetry, route guards, authentication and booking logic. Backend and frontend suites are executed separately with \texttt{npm test} in their respective directories.
-\begin{table}[H]\centering\begin{tabularx}{\textwidth}{lX}\toprule Test area & Expected behavior\\\midrule Authentication & Valid credentials accepted; unauthorized access rejected\\Matching & Available eligible driver selected within radius\\Concurrency & Competing assignment does not reserve an unavailable driver\\Lifecycle & Invalid transitions rejected; valid changes persisted\\Fare & Correct category-specific distance charge\\SSE & Relevant clients receive ride updates\\Routing & Route returned or approximate fallback provided\\History & Relevant records and filters handled correctly\\\bottomrule\end{tabularx}\caption{Representative test coverage and acceptance criteria}\end{table}
+The repository includes backend and frontend automated test suites. Tests cover authentication, validation, matching, ride creation and transitions, fare computation, Razorpay and Sandbox payment order/signature verification, feedback, concurrent requests, history filtering, event synchronization, search efficiency, evaluation and scalability. Frontend tests cover routing, geocoding, telemetry, route guards, authentication and booking logic. Backend and frontend suites are executed separately with \texttt{npm test} in their respective directories.
+\begin{table}[H]\centering\begin{tabularx}{\textwidth}{lX}\toprule Test area & Expected behavior\\\midrule Authentication & Valid credentials accepted; unauthorized access rejected\\Matching & Available eligible driver selected within radius\\Concurrency & Competing assignment does not reserve an unavailable driver\\Lifecycle & Invalid transitions rejected; valid changes persisted\\Fare & Correct category-specific distance charge\\Payment & Orders created in paise; valid HMAC-SHA256 signatures mark COMPLETED; mismatched or tampered signatures rejected\\SSE & Relevant clients receive ride updates\\Routing & Route returned or approximate fallback provided\\History & Relevant records and filters handled correctly\\\bottomrule\end{tabularx}\caption{Representative test coverage and acceptance criteria}\end{table}
 The previous prototype report recorded 307 backend and 34 frontend passing tests (341 total) and a successful build. These are historical reported results, not a verified final-stage test count. The final repository contains additional suites; fresh execution logs are required before reporting final pass counts or build success.
 \section{Performance Metrics}
 The evaluation service supports six measurement categories. API instrumentation keeps a bounded in-memory buffer of recent request timings and calculates mean, minimum, maximum and percentile latency. Ride timestamps support assignment and workflow evaluation. The following table documents the metrics implemented, rather than inventing measured outcomes.
@@ -246,7 +256,7 @@ The interface displays Standard, Premium and Uber XL options. The illustrated St
 \begin{figure}[H]\centering\includegraphics[width=.96\textwidth,height=.65\textheight,keepaspectratio]{screenshots/fare_estimate.png}\caption{Vehicle-tier selection and itemized route-based fare preview.}\label{fig:final-fare_estimate}\end{figure}
 \clearpage
 \subsection{Ride History and Pricing Transparency}
-The history view displays trip dates, locations, distances, driver names and fares, with filtering and rating controls.
+The history view displays trip dates, locations, distances, driver names and fares, with filtering, payment settlement status badges, payment actions and rating controls (the screen capture below was taken prior to adding the payment status controls).
 \begin{figure}[H]\centering\includegraphics[width=\textwidth,height=.29\textheight,keepaspectratio]{screenshots/ride_history.png}\caption{Passenger ride history with completed trips and rating controls.}\label{fig:final-ride_history}\end{figure}
 The pricing view exposes the base fare and per-kilometre rate for each vehicle tier.
 \begin{figure}[H]\centering\includegraphics[width=\textwidth,height=.29\textheight,keepaspectratio]{screenshots/fare_rates.png}\caption{Fare-rate schedule for Standard, Premium and Uber XL.}\label{fig:final-fare_rates}\end{figure}
@@ -261,7 +271,7 @@ The driver console displays availability, vehicle registration, model, rating, c
 The final source code implements the principal improvements proposed at the prototype stage. Geographic prefiltering reduces the candidate set before exact distance calculations, while SSE allows the server to distribute state changes without relying exclusively on periodic requests. Transactional reservations improve consistency and map routing provides a richer interface. The evaluation service improves observability but does not by itself establish production performance. External routing availability, in-memory event distribution and the need for independently executed tests remain important limitations.
 \chapter{Conclusion}
 \section{Summary of Work}
-UberLite integrates authentication, ride booking, geographic matching, driver operations, fare calculation, history, feedback and real-time ride synchronization. The final implementation extends the earlier prototype through geographic query optimization, route visualization, event streaming, concurrency safeguards, evaluation instrumentation and deployment configuration.
+UberLite integrates authentication, ride booking, geographic matching, driver operations, fare calculation, signature-verified Razorpay/Sandbox payment settlement, history, feedback and real-time ride synchronization. The final implementation extends the earlier prototype through geographic query optimization, route visualization, event streaming, concurrency safeguards, evaluation instrumentation, post-ride payment checkout and deployment configuration.
 \section{Key Findings}
 A modular architecture separates interface, business logic and persistence. Geographic filtering and exact-distance ranking complement one another. REST and SSE serve different communication needs, while controlled state transitions and transactional updates reduce inconsistent records. Testing and evaluation must accompany implementation before reliability and scalability can be quantified.
 \section{Future Work and Recommendations}
@@ -269,7 +279,7 @@ A modular architecture separates interface, business logic and persistence. Geog
 \item Execute reproducible load tests against increasing driver populations and concurrent ride requests, recording latency percentiles and conflict outcomes.
 \item Introduce shared event distribution and verify transactional isolation for multi-instance deployments.
 \item Improve historical matching evaluation by recording coordinates at assignment time and assess location freshness explicitly.
-\item Integrate secure payment processing, receipts and reconciliation rather than treating fare persistence as payment completion.
+\item Enable live merchant settlement with production Razorpay KYC keys, webhook-based asynchronous reconciliation, downloadable tax receipts and refund workflows.
 \item Evaluate route accuracy, accessibility, privacy and usability with representative users and devices.
 \end{enumerate}
 \section{Final Remarks}
