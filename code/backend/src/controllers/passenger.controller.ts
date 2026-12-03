@@ -5,7 +5,7 @@ import { rideService } from '../services/ride.service';
 import { matchingService } from '../services/matching.service';
 import { fareService } from '../services/fare.service';
 import { paymentService } from '../services/payment.service';
-import { createRideSchema } from '../validators/ride.validator';
+import { createRideSchema, updateRideVehicleTypeSchema } from '../validators/ride.validator';
 import {
   matchingOptionsSchema,
   findNearbyDriversSchema,
@@ -294,6 +294,27 @@ export const assignRideDriver = async (req: Request, res: Response, next: NextFu
       success: true,
       message: 'Driver assigned successfully',
       data: result,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * Update requested vehicle tier on an unassigned REQUESTED ride
+ */
+export const updateRideVehicleType = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { id } = idParamSchema.parse(req.params);
+    const passengerId = req.user!.id;
+    const { vehicleType } = updateRideVehicleTypeSchema.parse(req.body);
+
+    const ride = await rideService.updateRideVehicleType(id, passengerId, vehicleType);
+
+    return res.status(200).json({
+      success: true,
+      message: `Vehicle tier updated to ${vehicleType}`,
+      data: { ride },
     });
   } catch (error) {
     next(error);

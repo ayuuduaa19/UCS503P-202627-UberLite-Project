@@ -12,6 +12,7 @@ import {
   getRideTracking,
   matchRideWithDriver,
   assignRideDriver,
+  updateRideVehicleType,
   getNearbyDrivers,
   estimateRideFare,
   estimateFare,
@@ -50,6 +51,7 @@ router.get('/rides/:id/feedback', getRideFeedback);
 // Location-based matching and nearby driver discovery endpoints
 router.post('/rides/:id/match', matchRideWithDriver);
 router.post('/rides/:id/assign', assignRideDriver);
+router.patch('/rides/:id/vehicle-type', updateRideVehicleType);
 router.post('/drivers/nearby', getNearbyDrivers);
 
 // Fare estimation endpoints (task #17)

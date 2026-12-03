@@ -231,6 +231,10 @@ class ApiClient {
     return this.post<Ride>(`/api/passenger/rides/${rideId}/assign`, { driverId });
   }
 
+  public async updateRideVehicleType(rideId: string, vehicleType: VehicleType): Promise<ApiResponse<Ride>> {
+    return this.patch<Ride>(`/api/passenger/rides/${rideId}/vehicle-type`, { vehicleType });
+  }
+
   public async cancelRide(rideId: string): Promise<ApiResponse<Ride>> {
     return this.patch<Ride>(`/api/passenger/rides/${rideId}/cancel`);
   }

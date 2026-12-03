@@ -41,6 +41,7 @@ export const ActiveTripCard: React.FC<ActiveTripCardProps> = ({
   const [driverCoords, setDriverCoords] = useState<[number, number]>(getInitialDriverCoords);
   const [driverBearing, setDriverBearing] = useState<number>(45);
   const [routeCoordinates, setRouteCoordinates] = useState<[number, number][]>([]);
+  const [tripRouteCoordinates, setTripRouteCoordinates] = useState<[number, number][]>([]);
 
   const pickupCoords = useMemo<[number, number]>(() => [ride.pickupLng, ride.pickupLat], [ride.pickupLng, ride.pickupLat]);
   const dropoffCoords = useMemo<[number, number]>(() => [ride.dropoffLng, ride.dropoffLat], [ride.dropoffLng, ride.dropoffLat]);
@@ -64,10 +65,37 @@ export const ActiveTripCard: React.FC<ActiveTripCardProps> = ({
     };
   }, [ride.status]);
 
+  // Full trip route (Pickup -> Dropoff) used to sample simulated driver progress
+  useEffect(() => {
+    if (ride.status !== 'IN_PROGRESS') return;
+
+    let active = true;
+    const ctrl = new AbortController();
+    const origin: [number, number] = [ride.pickupLng, ride.pickupLat];
+    const destination: [number, number] = [ride.dropoffLng, ride.dropoffLat];
+
+    if (origin[0] !== destination[0] || origin[1] !== destination[1]) {
+      fetchRouteGeometry(origin, destination, { signal: ctrl.signal })
+        .then((res) => {
+          if (active) {
+            setTripRouteCoordinates(res.coordinates);
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      active = false;
+      ctrl.abort();
+    };
+  }, [ride.status, ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng]);
+
   // Dynamic Route Fetching for Driver Cockpit:
   // When ACCEPTED: Driver Location -> Pickup
-  // When IN_PROGRESS: Pickup -> Dropoff
+  // When IN_PROGRESS: Current Driver Location -> Dropoff
   useEffect(() => {
+    let active = true;
+    const ctrl = new AbortController();
     let origin: [number, number];
     let destination: [number, number];
 
@@ -77,21 +105,28 @@ export const ActiveTripCard: React.FC<ActiveTripCardProps> = ({
         : [ride.pickupLng, ride.pickupLat];
       destination = [ride.pickupLng, ride.pickupLat];
     } else {
-      origin = [ride.pickupLng, ride.pickupLat];
+      origin = driverCoords;
       destination = [ride.dropoffLng, ride.dropoffLat];
     }
 
     if (origin[0] !== destination[0] || origin[1] !== destination[1]) {
-      fetchRouteGeometry(origin, destination)
+      fetchRouteGeometry(origin, destination, { signal: ctrl.signal })
         .then((res) => {
-          setRouteCoordinates(res.coordinates);
-          if (res.coordinates.length >= 2) {
-            setDriverBearing(calculateBearing(res.coordinates[0], res.coordinates[1]));
+          if (active) {
+            setRouteCoordinates(res.coordinates);
+            if (res.coordinates.length >= 2) {
+              setDriverBearing(calculateBearing(res.coordinates[0], res.coordinates[1]));
+            }
           }
         })
         .catch(() => {});
     }
-  }, [ride.status, ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng, ride.driver?.currentLat, ride.driver?.currentLng]);
+
+    return () => {
+      active = false;
+      ctrl.abort();
+    };
+  }, [ride.status, ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng, ride.driver?.currentLat, ride.driver?.currentLng, driverCoords]);
 
   // Simulation step progress along actual road network during trip
   useEffect(() => {
@@ -102,7 +137,7 @@ export const ActiveTripCard: React.FC<ActiveTripCardProps> = ({
       step += 1;
       const progressFraction = Math.min(step * 0.05, 0.95);
       const { coords, bearing } = sampleRoutePosition(
-        routeCoordinates,
+        tripRouteCoordinates,
         progressFraction,
         [ride.pickupLng, ride.pickupLat],
         [ride.dropoffLng, ride.dropoffLat]
@@ -114,11 +149,11 @@ export const ActiveTripCard: React.FC<ActiveTripCardProps> = ({
     }, 6000);
 
     return () => clearInterval(progressInterval);
-  }, [ride.status, routeCoordinates, ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng]);
+  }, [ride.status, tripRouteCoordinates, ride.pickupLat, ride.pickupLng, ride.dropoffLat, ride.dropoffLng]);
 
   const handleManualAdvance = (fraction: number) => {
     const { coords, bearing } = sampleRoutePosition(
-      routeCoordinates,
+      tripRouteCoordinates,
       fraction,
       [ride.pickupLng, ride.pickupLat],
       [ride.dropoffLng, ride.dropoffLat]

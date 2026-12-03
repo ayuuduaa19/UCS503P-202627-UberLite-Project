@@ -5,6 +5,7 @@ import { prisma } from '../lib/prisma';
 import { AppError } from '../middleware/errorHandler';
 import { authorize } from '../middleware/auth.middleware';
 import { matchingService } from '../services/matching.service';
+import { rideService } from '../services/ride.service';
 import {
   matchingOptionsSchema,
   findNearbyDriversSchema,
@@ -914,6 +915,179 @@ describe('Location-Based Matching Service', () => {
         }
       });
       assert.strictEqual(driverRejected, true);
+    });
+  });
+
+  describe('Vehicle Type Safeguards & Downgrade Flow', () => {
+    it('matchDriverForRide should not fall back to STANDARD drivers when PREMIUM is requested', async () => {
+      const originalRideFind = prisma.ride.findUnique;
+      const originalDriverFindMany = prisma.driver.findMany;
+
+      const capturedVehicleFilters: any[] = [];
+
+      prisma.ride.findUnique = (async () => ({
+        id: 'ride-prem-1',
+        passengerId: 'p-1',
+        status: RideStatus.REQUESTED,
+        vehicleType: VehicleType.PREMIUM,
+        pickupLat: 28.6139,
+        pickupLng: 77.209,
+      })) as any;
+
+      prisma.driver.findMany = (async (args: any) => {
+        capturedVehicleFilters.push(args?.where?.vehicleType);
+        return [];
+      }) as any;
+
+      try {
+        await assert.rejects(
+          async () => {
+            await matchingService.matchDriverForRide('ride-prem-1', {}, 'p-1');
+          },
+          (err: any) => {
+            assert.ok(err instanceof AppError);
+            assert.strictEqual(err.statusCode, 404);
+            assert.strictEqual(err.code, 'NO_MATCHING_VEHICLE_TYPE');
+            return true;
+          }
+        );
+
+        assert.ok(capturedVehicleFilters.length > 0);
+        assert.ok(capturedVehicleFilters.every((vt) => vt === VehicleType.PREMIUM));
+      } finally {
+        prisma.ride.findUnique = originalRideFind;
+        prisma.driver.findMany = originalDriverFindMany;
+      }
+    });
+
+    it('assignDriverToRide should reject assigning a STANDARD driver to a PREMIUM ride', async () => {
+      const originalRideFind = prisma.ride.findUnique;
+      const originalDriverFindUnique = prisma.driver.findUnique;
+
+      prisma.ride.findUnique = (async () => ({
+        id: 'ride-prem-2',
+        passengerId: 'p-1',
+        status: RideStatus.REQUESTED,
+        vehicleType: VehicleType.PREMIUM,
+        pickupLat: 28.6139,
+        pickupLng: 77.209,
+      })) as any;
+
+      prisma.driver.findUnique = (async () => ({
+        id: 'driver-std-1',
+        userId: 'u-std-1',
+        isAvailable: true,
+        vehicleType: VehicleType.STANDARD,
+        currentLat: 28.615,
+        currentLng: 77.21,
+        user: { name: 'Standard Driver', phone: '9999999999' },
+      })) as any;
+
+      try {
+        await assert.rejects(
+          async () => {
+            await matchingService.assignDriverToRide('ride-prem-2', 'driver-std-1', 'p-1');
+          },
+          (err: any) => {
+            assert.ok(err instanceof AppError);
+            assert.strictEqual(err.statusCode, 400);
+            assert.strictEqual(err.code, 'VEHICLE_TYPE_MISMATCH');
+            return true;
+          }
+        );
+      } finally {
+        prisma.ride.findUnique = originalRideFind;
+        prisma.driver.findUnique = originalDriverFindUnique;
+      }
+    });
+
+    it('acceptRide should reject a STANDARD driver accepting a PREMIUM ride', async () => {
+      const originalRideFind = prisma.ride.findUnique;
+      const originalDriverFindUnique = prisma.driver.findUnique;
+      const originalRideFindFirst = prisma.ride.findFirst;
+
+      prisma.driver.findUnique = (async () => ({
+        id: 'driver-std-1',
+        userId: 'u-std-1',
+        vehicleType: VehicleType.STANDARD,
+      })) as any;
+
+      prisma.ride.findFirst = (async () => null) as any;
+
+      prisma.ride.findUnique = (async () => ({
+        id: 'ride-prem-3',
+        passengerId: 'p-1',
+        driverId: 'driver-std-1',
+        status: RideStatus.MATCHED,
+        vehicleType: VehicleType.PREMIUM,
+      })) as any;
+
+      try {
+        await assert.rejects(
+          async () => {
+            await rideService.acceptRide('ride-prem-3', 'u-std-1');
+          },
+          (err: any) => {
+            assert.ok(err instanceof AppError);
+            assert.strictEqual(err.statusCode, 400);
+            assert.strictEqual(err.code, 'VEHICLE_TYPE_MISMATCH');
+            return true;
+          }
+        );
+      } finally {
+        prisma.ride.findUnique = originalRideFind;
+        prisma.driver.findUnique = originalDriverFindUnique;
+        prisma.ride.findFirst = originalRideFindFirst;
+      }
+    });
+
+    it('updateRideVehicleType should allow switching down while REQUESTED and reject when MATCHED', async () => {
+      const originalRideFind = prisma.ride.findUnique;
+      const originalRideUpdate = prisma.ride.update;
+
+      prisma.ride.findUnique = (async () => ({
+        id: 'ride-prem-4',
+        passengerId: 'p-1',
+        status: RideStatus.REQUESTED,
+        vehicleType: VehicleType.PREMIUM,
+      })) as any;
+
+      prisma.ride.update = (async (args: any) => ({
+        id: args.where.id,
+        passengerId: 'p-1',
+        status: RideStatus.REQUESTED,
+        vehicleType: args.data.vehicleType,
+      })) as any;
+
+      try {
+        const updated = await rideService.updateRideVehicleType(
+          'ride-prem-4',
+          'p-1',
+          VehicleType.STANDARD
+        );
+        assert.strictEqual(updated.vehicleType, VehicleType.STANDARD);
+
+        prisma.ride.findUnique = (async () => ({
+          id: 'ride-prem-4',
+          passengerId: 'p-1',
+          status: RideStatus.MATCHED,
+          vehicleType: VehicleType.PREMIUM,
+        })) as any;
+
+        await assert.rejects(
+          async () => {
+            await rideService.updateRideVehicleType('ride-prem-4', 'p-1', VehicleType.STANDARD);
+          },
+          (err: any) => {
+            assert.ok(err instanceof AppError);
+            assert.strictEqual(err.statusCode, 400);
+            return true;
+          }
+        );
+      } finally {
+        prisma.ride.findUnique = originalRideFind;
+        prisma.ride.update = originalRideUpdate;
+      }
     });
   });
 });

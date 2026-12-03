@@ -35,6 +35,8 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
   const [availableDrivers, setAvailableDrivers] = useState<any[]>([]);
   const [isLoadingDrivers, setIsLoadingDrivers] = useState(false);
   const [assigningDriverId, setAssigningDriverId] = useState<string | null>(null);
+  const [showDowngradeOptions, setShowDowngradeOptions] = useState(false);
+  const [isSwitchingTier, setIsSwitchingTier] = useState(false);
   const [declinedDriverIds, setDeclinedDriverIds] = useState<string[]>(() => {
     try {
       const stored = sessionStorage.getItem(`declined_drivers_${ride.id}`);
@@ -255,7 +257,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
       destination = [ride.dropoffLng, ride.dropoffLat];
     }
 
-    // Only fetch if origin and destination are distinct
+    // Only fetch if origin and destination are distinct; otherwise clear stale route
     if (origin[0] !== destination[0] || origin[1] !== destination[1]) {
       fetchRouteGeometry(origin, destination, { signal: ctrl.signal })
         .then((res) => {
@@ -266,6 +268,12 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
           }
         })
         .catch(() => {});
+    } else {
+      Promise.resolve().then(() => {
+        if (active) {
+          setRouteCoordinates([]);
+        }
+      });
     }
 
     return () => {
@@ -287,8 +295,57 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
 
   const currentStepIdx = getStepIndex(ride.status);
 
+  const lowerVehicleTiers: Array<'STANDARD' | 'PREMIUM'> =
+    ride.vehicleType === 'XL'
+      ? ['PREMIUM', 'STANDARD']
+      : ride.vehicleType === 'PREMIUM'
+        ? ['STANDARD']
+        : [];
+
+  const handleSwitchVehicleType = async (targetTier: 'STANDARD' | 'PREMIUM') => {
+    setIsSwitchingTier(true);
+    setMessage(null);
+    try {
+      const updateRes = await apiClient.updateRideVehicleType(ride.id, targetTier);
+      const updatedRide = (updateRes.data as any)?.ride ?? updateRes.data;
+      if (updatedRide) {
+        onRideUpdated?.(updatedRide);
+      }
+      setShowDowngradeOptions(false);
+
+      const matchRes = await apiClient.matchRide(ride.id, {
+        maxRadiusKm: 100,
+        vehicleType: targetTier,
+      });
+      const matchedRide = (matchRes.data as any)?.ride ?? matchRes.data;
+      if (matchedRide?.driver) {
+        lastAssignedDriverRef.current = {
+          id: matchedRide.driver.id,
+          name: matchedRide.driver.user?.name || matchedRide.driver.name || 'Driver',
+        };
+      }
+      if (matchedRide) {
+        onRideUpdated?.(matchedRide);
+      }
+      setMessage({
+        text: `Switched to ${targetTier.toLowerCase()} cab and assigned a driver. Waiting for confirmation.`,
+        type: 'success',
+      });
+      onRefresh();
+    } catch (err: any) {
+      setMessage({
+        text: err.message || `Switched to ${targetTier.toLowerCase()}, but no ${targetTier.toLowerCase()} drivers are available yet.`,
+        type: 'error',
+      });
+      onRefresh();
+    } finally {
+      setIsSwitchingTier(false);
+    }
+  };
+
   const handleTriggerMatch = async () => {
     setIsMatching(true);
+    setShowDowngradeOptions(false);
     setMessage(null);
     try {
       const res = await apiClient.matchRide(ride.id, {
@@ -320,6 +377,9 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
         onRefresh();
       }
     } catch (err: any) {
+      if (lowerVehicleTiers.length > 0) {
+        setShowDowngradeOptions(true);
+      }
       setMessage({
         text: err.message || 'No drivers available at this moment.',
         type: 'error',
@@ -341,6 +401,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
           pickupLat: ride.pickupLat,
           pickupLng: ride.pickupLng,
           maxRadiusKm: 100,
+          vehicleType: ride.vehicleType,
         })
         .then((res) => {
           if (!isMounted) return;
@@ -362,7 +423,7 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
       isMounted = false;
       clearInterval(timer);
     };
-  }, [ride.id, ride.status, ride.driver, ride.pickupLat, ride.pickupLng]);
+  }, [ride.id, ride.status, ride.driver, ride.pickupLat, ride.pickupLng, ride.vehicleType]);
 
   const handleAssignDriver = async (driverId: string) => {
     setAssigningDriverId(driverId);
@@ -811,7 +872,45 @@ export const ActiveRideCard: React.FC<ActiveRideCardProps> = ({
               </div>
             ) : (
               <div className="text-xs text-muted" style={{ padding: '0.75rem', textAlign: 'center', backgroundColor: 'var(--bg-subtle, #f9fafb)', borderRadius: '6px' }}>
-                {isLoadingDrivers ? 'Scanning area for active drivers…' : 'No online drivers found nearby yet. Make sure the driver is set to Online in the Driver tab.'}
+                {isLoadingDrivers ? (
+                  `Scanning area for active ${ride.vehicleType ? ride.vehicleType.toLowerCase() : ''} drivers…`
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', alignItems: 'center' }}>
+                    <span>
+                      No online {ride.vehicleType ? ride.vehicleType.toLowerCase() : ''} drivers found nearby yet.
+                    </span>
+                    {lowerVehicleTiers.length > 0 && (
+                      <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                        {lowerVehicleTiers.map((tier) => (
+                          <button
+                            key={tier}
+                            type="button"
+                            className="btn btn-xs btn-outline"
+                            onClick={() => handleSwitchVehicleType(tier)}
+                            disabled={isSwitchingTier || isMatching}
+                          >
+                            {isSwitchingTier ? 'Switching…' : `Switch to ${tier === 'PREMIUM' ? 'Premium' : 'Standard'} & Retry`}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+            {showDowngradeOptions && availableDrivers.length > 0 && lowerVehicleTiers.length > 0 && (
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center', marginTop: '0.5rem' }}>
+                {lowerVehicleTiers.map((tier) => (
+                  <button
+                    key={tier}
+                    type="button"
+                    className="btn btn-xs btn-outline"
+                    onClick={() => handleSwitchVehicleType(tier)}
+                    disabled={isSwitchingTier || isMatching}
+                  >
+                    {isSwitchingTier ? 'Switching…' : `Switch to ${tier === 'PREMIUM' ? 'Premium' : 'Standard'} & Retry`}
+                  </button>
+                ))}
               </div>
             )}
           </div>

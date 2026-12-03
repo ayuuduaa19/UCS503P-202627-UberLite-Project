@@ -398,21 +398,12 @@ export class MatchingService {
       });
     }
 
-    // If still no candidate and a specific vehicleType was requested, fall back to any available online driver
-    if (candidates.length === 0 && searchOptions.vehicleType) {
-      const expandedRadius = Math.max(searchOptions.maxRadiusKm ?? 10.0, 100.0);
-      candidates = await this.findAvailableDrivers(pickupCoords, {
-        ...searchOptions,
-        vehicleType: undefined,
-        maxRadiusKm: expandedRadius,
-        limit: Math.max(searchOptions.limit ?? 10, 10),
-      });
-    }
-
     if (candidates.length === 0) {
+      const requestedLabel = effectiveVehicleType ? `${effectiveVehicleType} ` : '';
       throw new AppError(
-        'No available drivers found within the search radius. Please try again shortly.',
-        404
+        `No available ${requestedLabel}drivers found within the search radius. Please try again or switch to another vehicle tier.`,
+        404,
+        effectiveVehicleType ? 'NO_MATCHING_VEHICLE_TYPE' : 'NO_DRIVERS_AVAILABLE'
       );
     }
 
@@ -489,6 +480,14 @@ export class MatchingService {
     }
 
     const driver = eligibility.driver;
+    if (ride.vehicleType && driver.vehicleType !== ride.vehicleType) {
+      throw new AppError(
+        `Driver vehicle type (${driver.vehicleType}) does not match requested ride tier (${ride.vehicleType})`,
+        400,
+        'VEHICLE_TYPE_MISMATCH'
+      );
+    }
+
     const pickupCoords = { lat: ride.pickupLat, lng: ride.pickupLng };
     const driverCoords = { lat: driver.currentLat!, lng: driver.currentLng! };
 

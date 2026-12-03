@@ -88,12 +88,14 @@ export async function fetchRouteGeometry(
     return cached.result;
   }
 
-  // Handle automatic cancellation of prior pending request if requested
-  if (options?.cancelPrevious !== false) {
+  // Handle automatic cancellation of prior pending request only when explicitly requested
+  let scopedAbortController: AbortController | null = null;
+  if (options?.cancelPrevious === true) {
     if (activeAbortController) {
       activeAbortController.abort();
     }
     activeAbortController = new AbortController();
+    scopedAbortController = activeAbortController;
   }
 
   const timeoutMs = options?.timeoutMs ?? getRoutingTimeoutMs();
@@ -104,8 +106,8 @@ export async function fetchRouteGeometry(
   if (options?.signal) {
     options.signal.addEventListener('abort', () => localController.abort(), { once: true });
   }
-  if (activeAbortController) {
-    activeAbortController.signal.addEventListener('abort', () => localController.abort(), { once: true });
+  if (scopedAbortController) {
+    scopedAbortController.signal.addEventListener('abort', () => localController.abort(), { once: true });
   }
 
   const baseUrl = getRoutingApiUrl().replace(/\/$/, '');

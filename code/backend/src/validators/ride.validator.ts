@@ -40,3 +40,9 @@ export const createRideSchema = z.object({
 });
 
 export type CreateRideInput = z.infer<typeof createRideSchema>;
+
+export const updateRideVehicleTypeSchema = z.object({
+  vehicleType: z.nativeEnum(VehicleType),
+});
+
+export type UpdateRideVehicleTypeInput = z.infer<typeof updateRideVehicleTypeSchema>;

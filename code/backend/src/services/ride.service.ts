@@ -673,6 +673,14 @@ export class RideService {
         );
       }
 
+      if (ride.vehicleType && driver.vehicleType !== ride.vehicleType) {
+        throw new AppError(
+          `Your vehicle (${driver.vehicleType}) does not match the requested ride tier (${ride.vehicleType})`,
+          400,
+          'VEHICLE_TYPE_MISMATCH'
+        );
+      }
+
       const updatedRide = await prisma.ride.update({
         where: { id: rideId },
         data: {
@@ -1107,6 +1115,58 @@ export class RideService {
 
       const [updatedRide] = await prisma.$transaction(txOps);
       return updatedRide;
+    });
+  }
+
+  /**
+   * Update the requested vehicle tier on an unassigned REQUESTED ride.
+   * Allows passengers to switch down (e.g., PREMIUM -> STANDARD) when no driver
+   * of the higher tier is available.
+   */
+  async updateRideVehicleType(rideId: string, passengerId: string, vehicleType: VehicleType) {
+    return concurrencyCoordinator.withLock(`ride:${rideId}`, async () => {
+      const ride = await prisma.ride.findUnique({
+        where: { id: rideId },
+      });
+
+      if (!ride) {
+        throw new AppError('Ride not found', 404);
+      }
+
+      if (ride.passengerId !== passengerId) {
+        throw new AppError('Forbidden: you can only update your own rides', 403);
+      }
+
+      if (ride.status !== RideStatus.REQUESTED) {
+        throw new AppError(
+          `Cannot change vehicle type while ride is in '${ride.status}' status`,
+          400
+        );
+      }
+
+      return prisma.ride.update({
+        where: { id: rideId },
+        data: { vehicleType },
+        include: {
+          passenger: {
+            select: { id: true, name: true, phone: true, email: true },
+          },
+          driver: {
+            select: {
+              id: true,
+              vehicleType: true,
+              vehicleModel: true,
+              vehiclePlate: true,
+              vehicleColor: true,
+              rating: true,
+              currentLat: true,
+              currentLng: true,
+              user: { select: { name: true, phone: true } },
+            },
+          },
+          fare: true,
+        },
+      });
     });
   }
 }
